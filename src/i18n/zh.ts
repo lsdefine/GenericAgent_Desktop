@@ -407,6 +407,7 @@ export const zh: Record<string, string> = {
   'bridge.inferenceError': '推理异常',
   'bridge.inferenceOffline': '推理离线',
   'bridge.refreshUI': '刷新界面（不重启服务）',
+  'bridge.restarting': '正在重启 Bridge，等待重新连接…',
   'bridge.restart': '重启连接',
   'bridge.openServices': '打开服务面板',
   'bridge.recentActivity': '最近活动',

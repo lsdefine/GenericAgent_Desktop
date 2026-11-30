@@ -135,7 +135,7 @@ fn request_bridge_shutdown() {
 }
 
 fn is_bridge_running() -> bool {
-    TcpStream::connect(("127.0.0.1", 14168)).is_ok()
+    TcpStream::connect_timeout(&"127.0.0.1:14168".parse().unwrap(), Duration::from_millis(150)).is_ok()
 }
 
 fn spawn_bridge_process(python_path: &str, project_dir: &str) -> Result<(), String> {

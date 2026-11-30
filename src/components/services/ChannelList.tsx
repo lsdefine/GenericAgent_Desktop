@@ -6,7 +6,7 @@ import { useBridgeStatus } from '../../hooks/useBridgeStatus';
 import { useServicesStore, type ServiceInfo } from '../../stores/services';
 import { showError, showSuccess } from '../../utils/toast';
 import { isTauri } from '../../utils/tauri';
-import { controlBridge } from '../../services/bridge-lifecycle';
+import { controlBridge, useBridgeRestart } from '../../services/bridge-lifecycle';
 import { ChannelLogModal } from './ChannelLogModal';
 import { MykeyConfigModal } from './MykeyConfigModal';
 
@@ -47,6 +47,7 @@ export function isChannelService(svc: ServiceInfo): boolean {
 
 export function ChannelList() {
   const { t } = useI18n();
+  const restartPending = useBridgeRestart(s => s.restarting);
   const bridgeStatus = useBridgeStatus();
   const services = useServicesStore((s) => s.services);
   const loading = useServicesStore((s) => s.loading);
@@ -96,6 +97,8 @@ export function ChannelList() {
   );
 
   const isOffline = bridgeStatus !== 'ready';
+
+  if (restartPending) return <div className="ga-services-loading" role="status"><Spin />{t('bridge.restarting')}</div>;
 
   if (isOffline && channels.length === 0) {
     return (

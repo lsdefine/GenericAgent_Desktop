@@ -7,7 +7,7 @@ import { useBridgeStatus } from '../../hooks/useBridgeStatus';
 import { useServicesStore, type ServiceInfo } from '../../stores/services';
 import { showError, showSuccess } from '../../utils/toast';
 import { isTauri } from '../../utils/tauri';
-import { controlBridge } from '../../services/bridge-lifecycle';
+import { controlBridge, useBridgeRestart } from '../../services/bridge-lifecycle';
 import { isChannelService } from './ChannelList';
 import { ChannelLogModal } from './ChannelLogModal';
 
@@ -18,6 +18,7 @@ const SERVICE_META: Record<string, string> = {
 
 export function StatusPanel() {
   const { t } = useI18n();
+  const restartPending = useBridgeRestart(s => s.restarting);
   const bridgeStatus = useBridgeStatus();
   const allServices = useServicesStore((s) => s.services);
   const loading = useServicesStore((s) => s.loading);
@@ -251,6 +252,8 @@ export function StatusPanel() {
       },
     },
   ];
+
+  if (restartPending) return <div className="ga-services-loading" role="status"><Spin />{t('bridge.restarting')}</div>;
 
   if (isOffline && services.length === 0) {
     return (

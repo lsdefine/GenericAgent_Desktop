@@ -99,6 +99,25 @@ export function subscribe(type: string, handler: WsHandler): () => void {
   };
 }
 
+/** Backend identity is ready: skip the outstanding offline backoff. */
+export function reconnectAfterRestart(): Promise<void> {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  reconnectAttempt = 0;
+  if (ws) {
+    ws.onclose = ws.onerror = ws.onopen = null;
+    ws.close();
+    ws = null;
+  }
+  return new Promise((resolve, reject) => {
+    const off = onBridgeStatusChange(status => {
+      if (status === 'ready') { clearTimeout(timer); off(); resolve(); }
+    });
+    const timer = setTimeout(() => { off(); reject(new Error('Bridge started; WebSocket did not reconnect within 10s')); }, 10000);
+    connect();
+  });
+}
+
 export function disconnect() {
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);

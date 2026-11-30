@@ -407,6 +407,7 @@ export const en: Record<string, string> = {
   'bridge.inferenceError': 'Inference error',
   'bridge.inferenceOffline': 'Inference offline',
   'bridge.refreshUI': 'Reload UI (does not restart services)',
+  'bridge.restarting': 'Restarting Bridge and reconnecting…',
   'bridge.restart': 'Restart connection',
   'bridge.openServices': 'Open services panel',
   'bridge.recentActivity': 'RECENT ACTIVITY',
