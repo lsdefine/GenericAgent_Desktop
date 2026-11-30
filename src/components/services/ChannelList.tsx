@@ -63,9 +63,9 @@ export function ChannelList() {
   const handleRestartBridge = useCallback(async () => {
     setRestarting(true);
     try {
-      await controlBridge('start');
-    } catch {
-      showError(t('err.bridge'));
+      await controlBridge('restart');
+    } catch (err) {
+      showError(`${t('err.bridge')}: ${String(err)}`);
     } finally {
       setRestarting(false);
     }

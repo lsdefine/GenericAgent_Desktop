@@ -110,7 +110,8 @@ export const useServicesStore = create<ServicesState>((set, get) => {
 
     async restartService(id: string) {
       if (id === '__bridge__') {
-        try { await controlBridge('restart'); return true; } catch { return false; }
+        await controlBridge('restart');
+        return true;
       }
       const stopped = await get().stopService(id);
       if (!stopped) return false;

@@ -36,8 +36,8 @@ export function StatusPanel() {
     setRestarting(true);
     try {
       await controlBridge('restart');
-    } catch {
-      showError(t('err.bridge'));
+    } catch (err) {
+      showError(`${t('err.bridge')}: ${String(err)}`);
     } finally {
       setRestarting(false);
     }
@@ -49,6 +49,8 @@ export function StatusPanel() {
       try {
         const ok = await action();
         if (!ok) showError(t('err.channelStop'));
+      } catch (err) {
+        showError(String(err));
       } finally {
         setBusyIds((prev) => {
           const next = new Set(prev);
