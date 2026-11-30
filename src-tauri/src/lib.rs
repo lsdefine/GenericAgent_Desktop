@@ -220,6 +220,16 @@ async fn bootstrap_bridge(app_handle: tauri::AppHandle) -> Result<String, String
 }
 
 #[tauri::command]
+fn read_chat_view() -> Result<(String, String), String> {
+    let (_, root) = get_or_discover_config();
+    if root.is_empty() { return Err("No active GA source".into()); }
+    let dir = std::path::Path::new(&root).join("frontends").join("desktop");
+    let read = |name: &str| std::fs::read_to_string(dir.join(name))
+        .map_err(|e| format!("{}: {}", dir.join(name).display(), e));
+    Ok((read("chat-view.js")?, read("chat.css")?))
+}
+
+#[tauri::command]
 fn get_config() -> (String, String) {
     get_or_discover_config()
 }
@@ -434,7 +444,7 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
-        .invoke_handler(tauri::generate_handler![message_target::open_message_target, bootstrap_bridge, start_bridge_with_config, start_bridge, stop_bridge, restart_bridge, get_config, export_mykey, edit_mykey, pick_directory, get_ga_source, set_ga_source, clear_ga_source, move_ga_runtime, shortcut_should_ask, shortcut_decide])
+        .invoke_handler(tauri::generate_handler![message_target::open_message_target, bootstrap_bridge, start_bridge_with_config, start_bridge, stop_bridge, restart_bridge, read_chat_view, get_config, export_mykey, edit_mykey, pick_directory, get_ga_source, set_ga_source, clear_ga_source, move_ga_runtime, shortcut_should_ask, shortcut_decide])
         .setup(|app| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.show();

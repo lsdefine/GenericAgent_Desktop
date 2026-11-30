@@ -4,7 +4,6 @@ import { useStickToBottom, useSessionScrollStability } from '../../../hooks/useS
 import { ThreadContent } from './ThreadContent';
 import { MessageList } from './MessageList';
 import { UserTurnRail } from './UserTurnRail';
-import './thread.css';
 
 export function Thread() {
   const { messages, status, activeSessionId } = useChatStore();

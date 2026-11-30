@@ -67,7 +67,16 @@ function prismjsEsbuildPlugin(): EsbuildPlugin {
 }
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), { name: 'ga-chat-presentation-dev', configureServer(server) {
+    const root = process.env.GA_ROOT || path.resolve(__dirname, '../GenericAgent');
+    server.middlewares.use('/__ga_chat', (req, res) => {
+      const name = req.url?.slice(1);
+      if (name !== 'chat-view.js' && name !== 'chat.css') { res.statusCode = 404; res.end(); return; }
+      fs.readFile(path.join(root, 'frontends/desktop', name), (err, bytes) => {
+        res.statusCode = err ? 404 : 200; res.setHeader('Cache-Control', 'no-store'); res.end(err ? 'Chat view not found' : bytes);
+      });
+    });
+  } }],
   server: {
     port: 5173,
     strictPort: true,

@@ -77,3 +77,8 @@ commands.allow = ["edit_mykey"]
 identifier = "allow-open-message-target"
 description = "Open web URLs externally or reveal local message files."
 commands.allow = ["open_message_target"]
+
+[[permission]]
+identifier = "allow-read-chat-view"
+description = "Read the active GA chat presentation pair; no caller-supplied path."
+commands.allow = ["read_chat_view"]

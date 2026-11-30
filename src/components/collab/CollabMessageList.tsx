@@ -4,7 +4,7 @@ import { MarkdownPart } from '../chat/Thread/parts/MarkdownPart';
 import { useStickToBottom } from '../../hooks/useStickToBottom';
 import { LiveDuration } from '../layout/LiveDuration';
 import { useI18n } from '../../i18n';
-import '../chat/Thread/thread.css';
+import { PresentationHost } from '../chat/presentation';
 
 const RENDER_BUDGET = 200;
 
@@ -53,6 +53,10 @@ function TypingIndicator({ since }: { since: number }) {
 }
 
 export function CollabMessageList() {
+  return <PresentationHost sessionId="collab"><CollabMessages /></PresentationHost>;
+}
+
+function CollabMessages() {
   const messages = useConductorStore((s) => s.messages);
   const conductorTyping = useConductorStore((s) => s.conductorTyping);
   const connectionStatus = useConductorStore((s) => s.connectionStatus);

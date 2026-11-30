@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { createElement as h, useCallback, useRef } from 'react';
 import { useChatStore, type SendOptions } from '../../stores/chat';
 import { useBridgeStatus } from '../../hooks/useBridgeStatus';
 import { useI18n } from '../../i18n';
@@ -9,9 +9,15 @@ import { EmptyState } from './EmptyState';
 import type { SkillDef } from './Composer/skills';
 import type { RichEditorHandle } from './Composer/RichEditorInput';
 import { getComposerDraft } from '../../stores/composerDrafts';
-import './chatView.css';
+import { PresentationHost, usePresentation } from './presentation';
 
 export function ChatView() {
+  const id = useChatStore(s => s.activeSessionId);
+  return <PresentationHost sessionId={id}><ChatBody /></PresentationHost>;
+}
+
+function ChatBody() {
+  const view = usePresentation();
   const { t } = useI18n();
   const bridgeStatus = useBridgeStatus();
   const activeSessionId = useChatStore((s) => s.activeSessionId);
@@ -37,9 +43,7 @@ export function ChatView() {
   const isEmpty = messages.length === 0 && status === 'idle';
   const showOffline = isEmpty && bridgeStatus !== 'ready';
 
-  return (
-    <div className="chat-view-root" data-empty={isEmpty || undefined}>
-      {loading ? (
+  return view.chatLayout({ h, empty: isEmpty, body: loading ? (
         <div className="ga-chat-offline" role="status">正在恢复会话…</div>
       ) : showOffline ? (
         <div className="ga-chat-offline">
@@ -49,8 +53,7 @@ export function ChatView() {
         <EmptyState onPresetClick={handlePresetClick} />
       ) : (
         <Thread />
-      )}
-      <Composer
+      ), composer: <Composer
         key={activeSessionId ?? "new"}
         draft={getComposerDraft(activeSessionId)}
         onSend={handleSend}
@@ -60,6 +63,5 @@ export function ChatView() {
         editorRef={composerEditorRef}
         modelSelector={<ModelSelector />}
       />
-    </div>
-  );
+  });
 }

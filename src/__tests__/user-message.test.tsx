@@ -1,7 +1,16 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render as renderElement, screen } from '@testing-library/react';
 import { UserMessage } from '../components/chat/Thread/UserMessage';
+
+import { PresentationContext, type Presentation } from '../components/chat/presentation';
+import type { ReactElement } from 'react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+const js = readFileSync(path.resolve(process.env.GA_ROOT || '../GenericAgent', 'frontends/desktop/chat-view.js'), 'utf8');
+const moduleUrl = `data:text/javascript;base64,${Buffer.from(js).toString('base64')}`;
+const view: Presentation = await import(/* @vite-ignore */ moduleUrl);
+const render = (element: ReactElement) => renderElement(<PresentationContext.Provider value={view}>{element}</PresentationContext.Provider>);
 
 const PLAN_PROMPT = 'Enter Plan mode: read memory/plan_sop.md, follow Explore → Plan → Execute → Verify flow for the task I describe next.';
 

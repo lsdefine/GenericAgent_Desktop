@@ -1,8 +1,10 @@
-import { memo, useCallback, useMemo, useRef } from 'react';
+import { createElement as h, memo, useCallback, useMemo, useRef } from 'react';
 import type { Message } from '../../../services/chat';
 import { parseAgentContent, ParsedSegment } from '../agentProtocol';
 import { MessageParts } from './parts';
 import { AssistantActionBar } from './AssistantActionBar';
+
+import { usePresentation } from '../presentation';
 
 interface Props {
   message: Message;
@@ -32,14 +34,7 @@ export const AssistantMessage = memo(function AssistantMessage({ message, isStre
     return texts.join('\n\n');
   }, []);
 
-  return (
-    <div
-      data-slot="aui_assistant-message-root"
-      data-role="assistant"
-      data-streaming={isStreaming || undefined}
-    >
-      <MessageParts segments={segments} isStreaming={isStreaming} messageId={String(message.id)} />
-      <AssistantActionBar getMessageText={getMessageText} />
-    </div>
-  );
+  return usePresentation().assistantMessage({ h, message, segments, isStreaming,
+    parts: <MessageParts segments={segments} isStreaming={isStreaming} messageId={String(message.id)} />,
+    actions: <AssistantActionBar getMessageText={getMessageText} /> });
 });
