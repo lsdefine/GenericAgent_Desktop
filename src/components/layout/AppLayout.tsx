@@ -1,5 +1,5 @@
 import { ResizeGroup, ResizeItem, ResizeHandler } from '@douyinfe/semi-ui';
-import { LeftSidebar } from './LeftSidebar';
+import { SidebarHost, ProjectSidebar } from './SidebarHost';
 import { MainArea } from './MainArea';
 import { Statusbar } from './Statusbar';
 import { TitlebarControls } from './TitlebarControls';
@@ -10,7 +10,7 @@ export function AppLayout() {
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
 
   return (
-    <div className="ga-app-layout">
+    <SidebarHost><div className="ga-app-layout">
       <TitlebarControls />
       <div className="ga-app-body">
         {sidebarCollapsed ? (
@@ -25,7 +25,7 @@ export function AppLayout() {
               max="340px"
               className="ga-sidebar-item"
             >
-              <LeftSidebar />
+              <ProjectSidebar />
             </ResizeItem>
             <ResizeHandler />
             <ResizeItem className="ga-main-item">
@@ -35,6 +35,6 @@ export function AppLayout() {
         )}
       </div>
       <Statusbar />
-    </div>
+    </div></SidebarHost>
   );
 }

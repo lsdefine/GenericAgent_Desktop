@@ -4,8 +4,12 @@ import { ServicesPage } from '../services/ServicesPage';
 import { TokenPage } from '../token/TokenPage';
 import { CollabPage } from '../collab/CollabPage';
 
+import { ProjectPage } from './SidebarHost';
+
 export function MainArea() {
   const activePage = useAppStore((s) => s.activePage);
+
+  if (activePage === 'external') return <div className="ga-main-area ga-main-full"><ProjectPage /></div>;
 
   if (activePage === 'chat') {
     return (

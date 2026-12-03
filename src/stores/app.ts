@@ -3,7 +3,9 @@ import { create } from 'zustand';
 export type PageId = 'chat' | 'services' | 'collab' | 'token';
 
 interface AppState {
-  activePage: PageId;
+  activePage: PageId | 'external';
+  externalPage: { id: string; params?: unknown } | null;
+  openExternalPage: (id: string, params?: unknown) => void;
   sidebarCollapsed: boolean;
   servicesTab: string;
   setPage: (page: PageId) => void;
@@ -13,10 +15,12 @@ interface AppState {
 
 export const useAppStore = create<AppState>((set) => ({
   activePage: 'chat',
+  externalPage: null,
+  openExternalPage: (id, params) => set({ activePage: 'external', externalPage: { id, params } }),
   sidebarCollapsed: false,
   servicesTab: 'channels',
 
-  setPage: (page) => set({ activePage: page }),
+  setPage: (page) => set({ activePage: page, externalPage: null }),
   setServicesTab: (tab) => set({ servicesTab: tab }),
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
 }));

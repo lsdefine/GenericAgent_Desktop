@@ -229,6 +229,21 @@ fn read_chat_view() -> Result<(String, String), String> {
     Ok((read("chat-view.js")?, read("chat.css")?))
 }
 
+// Fixed project-owned assets only; never accept a path from JS or a remote Hub.
+#[tauri::command]
+fn read_sidebar_view() -> Result<Option<(String, String)>, String> {
+    let (_, root) = get_or_discover_config();
+    if root.is_empty() { return Ok(None); }
+    let dir = std::path::Path::new(&root).join("frontends").join("desktop");
+    let js = match std::fs::read_to_string(dir.join("sidebar.js")) {
+        Ok(js) => js,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("sidebar.js: {e}")),
+    };
+    let css = std::fs::read_to_string(dir.join("sidebar.css")).map_err(|e| format!("sidebar.css: {e}"))?;
+    Ok(Some((js, css)))
+}
+
 #[tauri::command]
 fn get_config() -> (String, String) {
     get_or_discover_config()
@@ -444,7 +459,7 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
-        .invoke_handler(tauri::generate_handler![message_target::open_message_target, bootstrap_bridge, start_bridge_with_config, start_bridge, stop_bridge, restart_bridge, read_chat_view, get_config, export_mykey, edit_mykey, pick_directory, get_ga_source, set_ga_source, clear_ga_source, move_ga_runtime, shortcut_should_ask, shortcut_decide])
+        .invoke_handler(tauri::generate_handler![message_target::open_message_target, bootstrap_bridge, start_bridge_with_config, start_bridge, stop_bridge, restart_bridge, read_chat_view, read_sidebar_view, get_config, export_mykey, edit_mykey, pick_directory, get_ga_source, set_ga_source, clear_ga_source, move_ga_runtime, shortcut_should_ask, shortcut_decide])
         .setup(|app| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.show();

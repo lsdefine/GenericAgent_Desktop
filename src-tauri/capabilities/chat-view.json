@@ -1,1 +1,1 @@
-{"identifier":"local-chat-view","windows":["main"],"permissions":["allow-read-chat-view"]}
+{"identifier":"local-chat-view","windows":["main"],"permissions":["allow-read-chat-view","allow-read-sidebar-view"]}

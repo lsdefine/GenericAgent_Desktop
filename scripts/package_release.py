@@ -37,7 +37,10 @@ def assemble(repo, ref, exe, destination, python_dir=None, platform="windows"):
             if '..' in parts or Path(item.filename).is_absolute():
                 raise ValueError(f'Unsafe archive path: {item.filename}')
             # A nested Desktop checkout and workflow metadata are not runtime inputs.
-            if parts[:2] == ('frontends', 'desktop') or parts[:1] == ('.github',):
+            if parts[:1] == ('.github',):
+                continue
+            if parts[:2] == ('frontends', 'desktop') and not (len(parts) == 3 and
+                    parts[2] in {'sidebar.js', 'sidebar.css', 'chat-view.js', 'chat.css'}):
                 continue
             z.extract(item, destination)
     for name in ['agentmain.py', 'frontends/desktop_bridge.py']:

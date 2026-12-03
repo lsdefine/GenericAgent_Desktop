@@ -22,6 +22,8 @@ def check_archives(source, full):
         an, bn = set(a.namelist()), set(b.namelist())
         assert {'GenericAgent/agentmain.py', 'GenericAgent/frontends/GenericAgent.exe',
                 'GenericAgent/frontends/desktop_bridge.py'} <= an
+        assert {f'GenericAgent/frontends/desktop/{name}' for name in
+                ('chat-view.js', 'chat.css', 'sidebar.js', 'sidebar.css')} <= an
         assert an <= bn
         assert all(n.startswith('GenericAgent/python/') for n in bn - an)
         assert 'GenericAgent/python/python.exe' in bn - an

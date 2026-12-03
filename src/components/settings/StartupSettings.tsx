@@ -18,6 +18,7 @@ export function StartupSettings() {
       if (!sourceDir) return;
 
       const result = await setSourceDirectory(sourceDir);
+      window.dispatchEvent(new Event('ga:reload-sidebar'));
       setGaSource(String(result || sourceDir));
       Toast.success({ content: t('sys.gaSourceSet') });
     } catch (error) {
@@ -32,6 +33,7 @@ export function StartupSettings() {
       onOk: async () => {
         try {
           await clearSourceDirectory();
+          window.dispatchEvent(new Event('ga:reload-sidebar'));
           setGaSource('');
           Toast.success({ content: t('sys.gaSourceCleared') });
         } catch (error) {
@@ -63,6 +65,7 @@ export function StartupSettings() {
       if (!confirmed) return;
 
       const result = await moveRuntimeDirectory(targetParent);
+      window.dispatchEvent(new Event('ga:reload-sidebar'));
       setGaSource(String(result || ''));
       Toast.success({ content: t('sys.gaRuntimeMoved') });
     } catch (error) {
