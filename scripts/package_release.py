@@ -40,7 +40,7 @@ def assemble(repo, ref, exe, destination, python_dir=None, platform="windows"):
             if parts[:1] == ('.github',):
                 continue
             if parts[:2] == ('frontends', 'desktop') and not (len(parts) == 3 and
-                    parts[2] in {'sidebar.js', 'sidebar.css', 'chat-view.js', 'chat.css'}):
+                    parts[2] in {'sidebar.js', 'sidebar.css', 'chat-view.js', 'chat.css', 'remote_hub.py'}):
                 continue
             z.extract(item, destination)
     for name in ['agentmain.py', 'frontends/desktop_bridge.py']:
