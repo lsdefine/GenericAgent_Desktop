@@ -174,8 +174,7 @@ fn shortcut_decide(create: bool) {
 
 fn show_bridge_window(app_handle: &tauri::AppHandle) {
     if let Some(main_win) = app_handle.get_webview_window("main") {
-        let url = tauri::Url::parse("tauri://localhost/index.html").unwrap();
-        let _ = main_win.navigate(url);
+        let _ = main_win.reload();
         let _ = main_win.show();
         let _ = main_win.set_focus();
     }

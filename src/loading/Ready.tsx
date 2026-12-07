@@ -9,7 +9,7 @@ export function ReadyScreen() {
 
     const navigateToApp = () => {
       if (!disposed) {
-        window.location.href = '/index.html';
+        window.location.replace('/index.html');
       }
     };
 
