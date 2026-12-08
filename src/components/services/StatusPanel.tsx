@@ -196,6 +196,7 @@ export function StatusPanel() {
       width: 200,
       render: (_text: unknown, record: ServiceInfo) => {
         const busy = busyIds.has(record.id);
+        const scheduler = record.id === 'reflect/scheduler.py';
         return (
           <div className="ga-status-actions">
             {record.running ? (
@@ -212,16 +213,16 @@ export function StatusPanel() {
                     {t('act.restart')}
                   </Button>
                 )}
-                {(record.managed || record.id === '__bridge__') && <Button
+                {(scheduler || record.managed || record.id === '__bridge__') && <Button
                   size="small"
                   icon={record.managed ? <IconStop /> : <IconClose />}
                   theme="borderless"
                   type="danger"
                   loading={busy}
-                  disabled={isOffline || (record.id === '__bridge__' && !isTauri())}
+                  disabled={isOffline || (scheduler && !record.canStop) || (record.id === '__bridge__' && !isTauri())}
                   onClick={() => handleStop(record)}
                 >
-                  {record.managed ? t('act.stop') : t('act.exit')}
+                  {scheduler ? t('common.close') : record.managed ? t('act.stop') : t('act.exit')}
                 </Button>}
               </>
             ) : (

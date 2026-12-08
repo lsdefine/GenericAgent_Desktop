@@ -10,6 +10,7 @@ export interface ServiceInfo {
   cpuPct: number | null;
   managed: boolean;
   canStart?: boolean;
+  canStop?: boolean;
   lastError: string | null;
   errorKey?: string;
   lastWarning?: string;
