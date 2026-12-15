@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSCameraUsageDescription</key>
+    <string>选择摄像头模式开启 Live 时，GenericAgent 会在本机录制视频并将最新画面发送给模型。</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>开启带声音的 Live 时，GenericAgent 会在本机录音并将声音发送给模型。</string>
+    <key>NSCameraUseContinuityCameraDeviceType</key>
+    <true/>
+</dict>
+</plist>
