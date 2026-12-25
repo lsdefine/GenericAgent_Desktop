@@ -9,10 +9,13 @@ function pickRandom(max: number): number {
   return Math.floor(Math.random() * max);
 }
 
-export function usePlaceholder(): { text: string } {
+export function usePlaceholder() {
   const { t } = useI18n();
   const activeSessionId = useChatStore((s) => s.activeSessionId);
-  const hasMessages = useChatStore((s) => s.messages.length > 0);
+  const last = useChatStore(s => s.messages[s.messages.length - 1]);
+  const model = useChatStore(s => s.model?.llmNo);
+  const turn = last?.role === 'assistant' && last.status === 'completed' ? last.id : null;
+  const hasMessages = !!last;
 
   const rolledRef = useRef<{ sessionId: string | null; index: number; wasNew: boolean }>({
     sessionId: null,
@@ -36,5 +39,5 @@ export function usePlaceholder(): { text: string } {
     return t(`composer.placeholder.${pool}.${prev.index}`);
   }, [activeSessionId, hasMessages, t]);
 
-  return { text };
+  return { text, sid: activeSessionId, turn, model };
 }

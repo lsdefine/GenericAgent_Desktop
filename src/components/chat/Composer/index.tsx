@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback, useEffect, useLayoutEffect } from 'react';
+import { createElement as h, cloneElement, useContext, useRef, useState, useCallback, useEffect, useLayoutEffect } from 'react';
 import { useStore } from 'zustand';
 import { createComposerDraft, type ComposerDraft } from '../../../stores/composerDrafts';
 import type { SendOptions } from '../../../stores/chat';
@@ -10,6 +10,8 @@ import { AttachmentStrip, type AttachmentFile } from './AttachmentStrip';
 import { SkillPanel } from './SkillPanel';
 import { PrimaryCTA, computeCTAState } from './PrimaryCTA';
 import { StatusStack } from './StatusStack';
+import { PresentationContext, type Presentation } from '../presentation';
+import { bridgeFetch } from '../../../services/bridge';
 import { usePlaceholder } from './usePlaceholder';
 import './composer.css';
 
@@ -37,13 +39,15 @@ export function Composer(props: Props) {
 }
 
 function ChatPlaceholderComposer(props: Props) {
-  const { text } = usePlaceholder();
-  return <ComposerBody {...props} placeholder={text} />;
+  const { text, ...session } = usePlaceholder();
+  const layout = useContext(PresentationContext)?.composerLayout;
+  return <ComposerBody {...props} placeholder={text} layout={layout} session={session} />;
 }
 
 function ComposerBody({ draft: suppliedDraft, onSend, onStop, isGenerating, editorRef: externalEditorRef,
   hideStatusStack, modelSelector, extensionsEnabled = true, placeholder, disabled = false, allowSendWhileRunning = false,
-}: Props) {
+  layout: Layout, session,
+}: Props & { layout?: Presentation['composerLayout']; session?: Omit<ReturnType<typeof usePlaceholder>, 'text'> }) {
   const internalEditorRef = useRef<RichEditorHandle>(null);
   const editorRef = (externalEditorRef ?? internalEditorRef) as React.RefObject<RichEditorHandle>;
   const composerRef = useRef<HTMLDivElement>(null);
@@ -60,7 +64,7 @@ function ComposerBody({ draft: suppliedDraft, onSend, onStop, isGenerating, edit
     // Only our own editor DOM is cached, including skill/reference chips.
     if (!html && !plainText) editorRef.current?.clear();
     else if (el && el.innerHTML !== html) el.innerHTML = html;
-  }, [html, plainText, editorRef]);
+  }, [html, plainText, editorRef, Layout]);
   const [isDragOver, setIsDragOver] = useState(false);
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
   const [atQuery, setAtQuery] = useState<string | null>(null);
@@ -270,6 +274,23 @@ function ComposerBody({ draft: suppliedDraft, onSend, onStop, isGenerating, edit
   const hasPendingUploads = attachments.some((a) => a.status === 'uploading');
   const ctaState = disabled || sending ? 'disabled' : computeCTAState(isGenerating && !(allowSendWhileRunning && hasContent), hasContent, hasPendingUploads);
 
+  const input = <RichEditorInput ref={editorRef} placeholder={placeholder ?? ''} disabled={disabled || sending}
+    onInput={handleEditorInput} onKeyDown={handleKeyDown}
+    onSlashTrigger={extensionsEnabled ? handleSlashTrigger : undefined} onSlashDismiss={handleSlashDismiss}
+    onAtTrigger={extensionsEnabled ? handleAtTrigger : undefined} onAtDismiss={handleAtDismiss}
+    onPasteFiles={extensionsEnabled ? handlePasteFiles : undefined} />;
+  const status = extensionsEnabled && !hideStatusStack && <StatusStack />;
+  const files = extensionsEnabled && <AttachmentStrip files={attachments} onRemove={handleRemoveAttachment} />;
+  const menu = extensionsEnabled && <ContextMenu onUploadFile={handleFileClick} onUploadImage={handleImageClick}
+    onPasteImage={handlePasteFromClipboard} />;
+  const skills = extensionsEnabled && <SkillPanel onSelect={handleSkillSelect} />;
+  const submit = <PrimaryCTA state={ctaState} onSend={handleSend} onStop={onStop} />;
+  const popovers = extensionsEnabled && <>
+    <CompletionDrawer visible={slashQuery !== null} query={slashQuery || ''}
+      onSelect={handleCompletionSelect} onClose={handleSlashDismiss} />
+    <AtRefPopover visible={atQuery !== null} query={atQuery || ''} onConfirm={handleAtConfirm} onClose={handleAtDismiss} />
+  </>;
+
   return (
     <div
       ref={composerRef}
@@ -286,54 +307,16 @@ function ComposerBody({ draft: suppliedDraft, onSend, onStop, isGenerating, edit
       }}
     >
       {isDragOver && <div data-slot="composer-drop-overlay">Drop files here</div>}
-      <div data-slot="composer-surface">
-        {extensionsEnabled && !hideStatusStack && <StatusStack />}
-        {extensionsEnabled && <>
-        <AttachmentStrip files={attachments} onRemove={handleRemoveAttachment} />
-        <CompletionDrawer
-          visible={slashQuery !== null}
-          query={slashQuery || ''}
-          onSelect={handleCompletionSelect}
-          onClose={handleSlashDismiss}
-        />
-        <AtRefPopover
-          visible={atQuery !== null}
-          query={atQuery || ''}
-          onConfirm={handleAtConfirm}
-          onClose={handleAtDismiss}
-        />
-        </>}
-        <div data-slot="composer-input-row">
-          <RichEditorInput
-            ref={editorRef}
-            placeholder={placeholder ?? ""}
-            disabled={disabled || sending}
-            onInput={handleEditorInput}
-            onKeyDown={handleKeyDown}
-            onSlashTrigger={extensionsEnabled ? handleSlashTrigger : undefined}
-            onSlashDismiss={handleSlashDismiss}
-            onAtTrigger={extensionsEnabled ? handleAtTrigger : undefined}
-            onAtDismiss={handleAtDismiss}
-            onPasteFiles={extensionsEnabled ? handlePasteFiles : undefined}
-          />
-        </div>
-        <div data-slot="composer-toolbar">
-          <div data-slot="composer-toolbar-left">
-            {extensionsEnabled && <>
-            <ContextMenu
-              onUploadFile={handleFileClick}
-              onUploadImage={handleImageClick}
-              onPasteImage={handlePasteFromClipboard}
-            />
-            <SkillPanel onSelect={handleSkillSelect} />
-            </>}
+      {Layout ? <Layout {...session} {...{ h, cloneElement, useState, useEffect, bridgeFetch, draft, editorRef, disabled, isGenerating,
+        status, files, popovers, input, menu, skills, modelSelector, submit, ctaState, onSend: handleSend, onStop }} /> :
+        <div data-slot="composer-surface">
+          {status}{files}{popovers}
+          <div data-slot="composer-input-row">{input}</div>
+          <div data-slot="composer-toolbar">
+            <div data-slot="composer-toolbar-left">{menu}{skills}</div>
+            <div data-slot="composer-toolbar-right">{modelSelector}{submit}</div>
           </div>
-          <div data-slot="composer-toolbar-right">
-            {modelSelector}
-            <PrimaryCTA state={ctaState} onSend={handleSend} onStop={onStop} />
-          </div>
-        </div>
-      </div>
+        </div>}
       {extensionsEnabled && <>
       <input
         ref={fileInputRef}

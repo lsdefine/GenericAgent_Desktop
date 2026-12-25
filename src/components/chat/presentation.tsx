@@ -2,7 +2,7 @@ import { Component, createContext, useContext, useEffect, useState, type ReactNo
 import { isTauri, tauriInvoke } from '../../utils/tauri';
 
 type Renderer = (props: Record<string, unknown>) => ReactNode;
-export interface Presentation { chatLayout: Renderer; assistantMessage: Renderer; userMessage: Renderer }
+export interface Presentation { chatLayout: Renderer; assistantMessage: Renderer; userMessage: Renderer; composerLayout?: Renderer }
 export const PresentationContext = createContext<Presentation | null>(null);
 export function usePresentation() {
   const view = useContext(PresentationContext);
@@ -10,7 +10,7 @@ export function usePresentation() {
   return view;
 }
 
-async function load() {
+async function load(sessionId: string | null | undefined) {
   const [js, css] = isTauri() ? await tauriInvoke<[string, string]>('read_chat_view') :
     await Promise.all(['chat-view.js', 'chat.css'].map(async name => {
       const response = await fetch(`/__ga_chat/${name}`, { cache: 'no-store' });
@@ -22,7 +22,7 @@ async function load() {
     const view = await import(/* @vite-ignore */ url) as Presentation;
     for (const key of ['chatLayout','assistantMessage','userMessage'] as const)
       if (typeof view[key] !== 'function') throw new Error(`Missing export: ${key}`);
-    return { view, css };
+    return { view, css, sessionId };
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -37,11 +37,11 @@ export function PresentationHost({ sessionId, children }: {sessionId: string | n
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
-    load().then(value => { if (active) { setResult(value); setError(''); } }, e => { if (active) setError(String(e)); });
+    load(sessionId).then(value => { if (active) { setResult(value); setError(''); } }, e => { if (active) setError(String(e)); });
     return () => { active = false; };
   }, [sessionId]);
   if (error) return <pre role="alert">frontends/desktop/chat-view.js / chat.css: {error}</pre>;
-  if (!result) return null;
+  if (!result || result.sessionId !== sessionId) return null;
   return <PresentationContext.Provider value={result.view}><style data-ga-chat-css>{result.css}</style>
     <RenderBoundary key={sessionId}>{children}</RenderBoundary></PresentationContext.Provider>;
 }
