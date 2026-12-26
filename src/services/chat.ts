@@ -10,6 +10,9 @@ export interface Message {
   createdAt?: number;
   ts?: number;
   turn_segs?: string[];
+  turn_started?: number;
+  executionMs?: number;
+  usageLabel?: [string, string];
   images?: { name: string; path: string }[];
   files?: { name: string; path: string; size?: number }[];
 }
@@ -47,6 +50,9 @@ function normalizeMessage(msg: Record<string, unknown>, status: MessageStatus = 
     createdAt: (msg.createdAt as number) ??
       (typeof msg.ts === 'number' ? msg.ts * 1000 : undefined),
   };
+  if (typeof msg.turn_started === 'number') m.turn_started = msg.turn_started;
+  if (typeof msg.executionMs === 'number') m.executionMs = msg.executionMs;
+  if (Array.isArray(msg.usageLabel)) m.usageLabel = msg.usageLabel as [string, string];
   if (Array.isArray(msg.turn_segs)) {
     m.turn_segs = msg.turn_segs as string[];
   }

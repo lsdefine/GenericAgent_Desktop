@@ -141,7 +141,7 @@ export const useChatStore = create<ChatState>((set, get) => {
 
   // Real-time partial updates via WebSocket — rAF throttled (faster path)
   subscribe('partial-update', (data: unknown) => {
-    const evt = data as { sessionId?: string; content?: string; turn_segs?: string[]; curr_turn?: number };
+    const evt = data as Partial<Message> & { sessionId?: string };
     const { activeSessionId } = get();
     if (!evt.sessionId || evt.sessionId !== activeSessionId) return;
 
@@ -151,6 +151,8 @@ export const useChatStore = create<ChatState>((set, get) => {
       content: evt.content || '',
       status: 'in_progress',
       turn_segs: evt.turn_segs,
+      turn_started: evt.turn_started,
+      usageLabel: evt.usageLabel,
     };
 
     if (rafId === null) {

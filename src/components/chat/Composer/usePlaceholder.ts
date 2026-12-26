@@ -39,5 +39,6 @@ export function usePlaceholder() {
     return t(`composer.placeholder.${pool}.${prev.index}`);
   }, [activeSessionId, hasMessages, t]);
 
-  return { text, sid: activeSessionId, turn, model };
+  const turnStartedAt = useChatStore(s => s.turnStartedAt);
+  return { text, sid: activeSessionId, turn, model, last, turnStartedAt };
 }
