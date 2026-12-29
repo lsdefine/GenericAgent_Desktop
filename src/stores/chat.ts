@@ -162,27 +162,21 @@ export const useChatStore = create<ChatState>((set, get) => {
 
   // On session-state change
   subscribe('session-state', (data: unknown) => {
-    const evt = data as { sessionId?: string; status?: string };
-    if (evt.sessionId && evt.status) {
-      set((s) => {
-        const next = new Set(s.runningSessions);
-        if (evt.status === 'running') {
-          next.add(evt.sessionId!);
-        } else {
-          next.delete(evt.sessionId!);
-        }
-        return { runningSessions: next };
-      });
-    }
+    const evt = data as { sessionId: string; state: string; status: string };
+    if (!evt.sessionId) return;
+    if (evt.state === 'closed') return removeSession(evt.sessionId);
     const { activeSessionId } = get();
-    if (evt.sessionId && evt.sessionId === activeSessionId) {
+    const runningSessions = new Set(get().runningSessions);
+    if (evt.status === 'running') {
+      runningSessions.add(evt.sessionId);
+      setTurnStart(evt.sessionId, turnStartMap.get(evt.sessionId) ?? Date.now());
+    } else {
+      runningSessions.delete(evt.sessionId);
+      clearTurnStart(evt.sessionId);
+    }
+    set({ runningSessions });
+    if (evt.sessionId === activeSessionId) {
       if (evt.status === 'running') {
-        // Only record start time if not already tracked
-        if (!turnStartMap.has(evt.sessionId)) {
-          setTurnStart(evt.sessionId, Date.now());
-        } else {
-          set({ turnStartedAt: turnStartMap.get(evt.sessionId)! });
-        }
         set({ status: 'running' });
         startPolling();
       } else if (evt.status === 'idle' || evt.status === 'error' || evt.status === 'cancelled') {
@@ -190,7 +184,6 @@ export const useChatStore = create<ChatState>((set, get) => {
         if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
         pendingPartial = null;
 
-        clearTurnStart(evt.sessionId);
         set({ status: 'idle' });
         const generation = pollGeneration;
         pollMessages(activeSessionId).then((result) => {
@@ -208,18 +201,16 @@ export const useChatStore = create<ChatState>((set, get) => {
         }).catch(() => {});
       }
     }
-    // Handle non-active session turn end — clean up map
-    if (evt.sessionId && evt.sessionId !== activeSessionId) {
-      if (evt.status === 'idle' || evt.status === 'error' || evt.status === 'cancelled') {
-        turnStartMap.delete(evt.sessionId);
-      } else if (evt.status === 'running' && !turnStartMap.has(evt.sessionId)) {
-        turnStartMap.set(evt.sessionId, Date.now());
-      }
-    }
-    if (evt.status === 'idle' || evt.status === 'error') {
-      listSessions().then((sessions) => set({ sessions })).catch(() => {});
-    }
+    if (evt.status === 'idle' || evt.status === 'error') void get().loadSessions();
   });
+  function removeSession(id: string) {
+    if (get().activeSessionId === id) get().setActiveSession(null);
+    deleteComposerDraft(id);
+    turnStartMap.delete(id);
+    const runningSessions = new Set(get().runningSessions);
+    runningSessions.delete(id);
+    set((s) => ({ runningSessions, sessions: s.sessions.filter((ss) => ss.id !== id) }));
+  }
 
   listSessions().then((sessions) => set({ sessions })).catch(() => {});
 
@@ -235,15 +226,9 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     async selectModel(no: number) {
       if (get().loadingSession) return;
-      let id = get().activeSessionId;
+      const id = get().activeSessionId;
+      if (!id) return set({ model: { llmNo: no, current: null, isMixin: false } });
       try {
-        if (!id) {
-          id = await createSession();
-          if (get().activeSessionId) return;
-          adoptComposerDraft(id);
-          set({ activeSessionId: id, model: null });
-          get().loadSessions();
-        }
         const model = await setSessionModel(id, no);
         if (get().activeSessionId === id) set({ model });
       } catch (error) {
@@ -257,27 +242,20 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     async sendMessage(text: string, opts?: SendOptions) {
       if (get().loadingSession) return false;
-      let id = get().activeSessionId;
+      const current = get().activeSessionId;
       try {
         if (get().status === 'running') throw new Error('当前会话正在运行，请完成后再发送；输入已保留。');
-        if (!id) {
-          id = await createSession();
-          if (get().activeSessionId) throw new Error('会话已切换，请在当前会话重新发送。');
-          adoptComposerDraft(id);
-          set({ activeSessionId: id });
-          void get().loadSessions();
-        }
+        const id = current ?? await createSession(get().model?.llmNo);
+        if (get().activeSessionId !== current) throw new Error('会话已切换，请在当前会话重新发送。');
         await sendPrompt(id, text, opts?.files, opts?.images);
-        if (get().activeSessionId === id) {
-          setTurnStart(id, Date.now());
-          get().setActiveSession(id);
-          startPolling();
-        }
+        if (!current) adoptComposerDraft(id);
+        if (get().activeSessionId === current) get().setActiveSession(id);
         return true;
       } catch (error) {
         useNotificationStore.getState().notify({ kind: 'error', message: `发送未确认，输入已保留；请检查会话后重试：${String(error)}` });
         // A lost response may still mean acceptance. Re-read, never auto-resend.
-        if (id && get().activeSessionId === id) get().setActiveSession(id);
+        if (!current) void get().loadSessions();
+        else if (get().activeSessionId === current) get().setActiveSession(current);
         return false;
       }
     },
@@ -305,17 +283,10 @@ export const useChatStore = create<ChatState>((set, get) => {
           const merged = mergeMessages([], result.messages, result.partial);
           set({ loadingSession: false, messages: merged, status: result.status, model: result.model ?? null });
           if (result.status === 'running') {
-            // Use existing map entry, or infer from last user message
-            if (!turnStartMap.has(id)) {
-              const inferred = inferTurnStart(result.messages);
-              setTurnStart(id, inferred);
-            } else {
-              set({ turnStartedAt: turnStartMap.get(id)! });
-            }
+            setTurnStart(id, turnStartMap.get(id) ?? inferTurnStart(result.messages));
             startPolling();
           } else {
-            turnStartMap.delete(id);
-            set({ turnStartedAt: null });
+            clearTurnStart(id);
           }
         }).catch((error) => {
           if (get().activeSessionId === id) {
@@ -336,14 +307,12 @@ export const useChatStore = create<ChatState>((set, get) => {
     },
 
     async deleteSession(id: string) {
-      deleteComposerDraft(id);
-      const { activeSessionId } = get();
-      if (activeSessionId === id) {
-        get().setActiveSession(null);
+      try {
+        await apiDeleteSession(id);
+        removeSession(id);
+      } catch (error) {
+        useNotificationStore.getState().notify({ kind: 'error', message: String(error) });
       }
-      turnStartMap.delete(id);
-      set((s) => ({ sessions: s.sessions.filter((ss) => ss.id !== id) }));
-      try { await apiDeleteSession(id); } catch {}
     },
 
     async renameSession(id: string, title: string) {

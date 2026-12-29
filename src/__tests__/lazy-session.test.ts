@@ -49,7 +49,7 @@ it('normal session switching never requests history restoration', async () => {
   expect(api.pollMessages).toHaveBeenCalledWith('a');
   expect(useChatStore.getState().activeSessionId).toBe('a');
 });
-it('list refresh during first prompt keeps the new session selected', async () => {
+it('first prompt stays on the draft until accepted, even across a list refresh', async () => {
   vi.mocked(api.createSession).mockResolvedValue('new');
   vi.mocked(api.listSessions).mockResolvedValue([{ id: 'new', loaded: true } as any]);
   let release!: () => void;
@@ -57,7 +57,7 @@ it('list refresh during first prompt keeps the new session selected', async () =
   const sending = useChatStore.getState().sendMessage('hello');
   await vi.waitFor(() => expect(api.sendPrompt).toHaveBeenCalled());
   await useChatStore.getState().loadSessions();
-  expect(useChatStore.getState().activeSessionId).toBe('new');
+  expect(useChatStore.getState().activeSessionId).toBeNull();
   expect(useChatStore.getState().sessions[0].loaded).toBe(true);
   expect(api.restoreSession).not.toHaveBeenCalled();
   release();

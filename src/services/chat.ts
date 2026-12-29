@@ -66,10 +66,10 @@ function normalizeMessage(msg: Record<string, unknown>, status: MessageStatus = 
 }
 
 
-export async function createSession(): Promise<string> {
+export async function createSession(llmNo?: number | null): Promise<string> {
   const data = await bridgeFetch(`/session/new`, {
     method: 'POST',
-    body: JSON.stringify({ cwd: '', mcp_servers: [] }),
+    body: JSON.stringify({ llmNo }),
   });
   return data.sessionId;
 }
