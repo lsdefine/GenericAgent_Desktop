@@ -78,16 +78,10 @@ describe('UserMessage', () => {
     expect(image.getAttribute('src')).toBe('data:image/png;base64,AAAA');
   });
 
-  it('renders skill-chip transcript shorthand plus remaining text', () => {
-    render(
-      <UserMessage
-        content={`${PLAN_PROMPT} compare attachment rendering next`}
-        msgId="42"
-      />,
-    );
-
-    expect(screen.getByText('/plan')).not.toBeNull();
-    expect(screen.getByText(/compare attachment rendering next/)).not.toBeNull();
+  it('renders the full preset as ordinary message text', () => {
+    const content = `${PLAN_PROMPT} compare attachment rendering next`;
+    render(<UserMessage content={content} msgId="42" />);
+    expect(screen.getByText(content)).not.toBeNull();
     const root = document.querySelector('[data-slot="aui_user-message-root"]') as HTMLDivElement;
     expect(root.getAttribute('id')).toBe('msg-42');
     expect(root.getAttribute('data-msg-id')).toBe('42');

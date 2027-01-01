@@ -1,5 +1,4 @@
 import { Fragment, createElement as h, memo, useRef, useState, useLayoutEffect } from 'react';
-import { matchSkillPrefix } from '../Composer/skills';
 import { BRIDGE_BASE } from '../../../services/constants';
 
 import { usePresentation } from '../presentation';
@@ -26,6 +25,6 @@ export const UserMessage = memo(function UserMessage({ content, msgId, images, f
     return () => observer.disconnect();
   }, []);
 
-  return view.userMessage({ h, Fragment, content, msgId, images, files, skill: matchSkillPrefix(content),
+  return view.userMessage({ h, Fragment, content, msgId, images, files,
     textRef, clamped, imageUrl: (path: string) => path.startsWith('data:') ? path : `${BRIDGE_BASE}/upload/raw?path=${encodeURIComponent(path)}` });
 });

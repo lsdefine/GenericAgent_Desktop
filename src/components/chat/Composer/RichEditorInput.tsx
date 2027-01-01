@@ -1,12 +1,11 @@
 import { useRef, useCallback, useEffect, useImperativeHandle, forwardRef } from 'react';
-import { composerPlainText, normalizeComposerDom, placeCaretEnd, replaceWithSkillChip } from './rich-editor';
+import { composerPlainText, normalizeComposerDom, placeCaretEnd } from './rich-editor';
 
 export interface RichEditorHandle {
   focus: () => void;
   clear: () => void;
   getText: () => string;
   setText: (text: string) => void;
-  setSkillChip: (id: string, prompt: string) => void;
   getElement: () => HTMLDivElement | null;
 }
 
@@ -15,13 +14,11 @@ interface Props {
   disabled: boolean;
   onInput: (plainText: string) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
-  onSlashTrigger?: (query: string) => void;
-  onSlashDismiss?: () => void;
   onPasteFiles?: (files: File[]) => void;
 }
 
 export const RichEditorInput = forwardRef<RichEditorHandle, Props>(function RichEditorInput(
-  { placeholder, disabled, onInput, onKeyDown, onSlashTrigger, onSlashDismiss, onPasteFiles },
+  { placeholder, disabled, onInput, onKeyDown, onPasteFiles },
   ref,
 ) {
   const editorRef = useRef<HTMLDivElement>(null);
@@ -42,38 +39,17 @@ export const RichEditorInput = forwardRef<RichEditorHandle, Props>(function Rich
       placeCaretEnd(el);
       onInput(text);
     },
-    setSkillChip(id: string, prompt: string) {
-      if (editorRef.current) {
-        replaceWithSkillChip(editorRef.current, id, prompt);
-        fireInput();
-      }
-    },
     getElement() {
       return editorRef.current;
     },
   }));
 
-  const fireInput = useCallback(() => {
-    if (!editorRef.current) return;
-    const text = composerPlainText(editorRef.current);
-    onInput(text);
-
-    // Slash trigger detection
-    const trimmed = text.trimStart();
-    if (trimmed.startsWith('/') && !trimmed.includes('\n')) {
-      onSlashTrigger?.(trimmed.slice(1));
-    } else {
-      onSlashDismiss?.();
-    }
-  }, [onInput, onSlashTrigger, onSlashDismiss]);
-
   const handleInput = useCallback(() => {
-    if (isComposingRef.current) return;
-    if (editorRef.current) {
-      normalizeComposerDom(editorRef.current);
-    }
-    fireInput();
-  }, [fireInput]);
+    const el = editorRef.current;
+    if (isComposingRef.current || !el) return;
+    normalizeComposerDom(el);
+    onInput(composerPlainText(el));
+  }, [onInput]);
 
   const handleCompositionStart = useCallback(() => {
     isComposingRef.current = true;

@@ -6,7 +6,6 @@ import { Thread } from './Thread';
 import { Composer } from './Composer';
 import { ModelSelector } from './Composer/ModelSelector';
 import { EmptyState } from './EmptyState';
-import type { SkillDef } from './Composer/skills';
 import type { RichEditorHandle } from './Composer/RichEditorInput';
 import { getComposerDraft } from '../../stores/composerDrafts';
 import { PresentationHost, usePresentation } from './presentation';
@@ -35,10 +34,11 @@ function ChatBody() {
     [sendMessage],
   );
 
-  const handlePresetClick = useCallback((skill: SkillDef) => {
-    composerEditorRef.current?.setSkillChip(skill.id, skill.prompt);
-    composerEditorRef.current?.focus();
-  }, []);
+  const handlePresetClick = (prompt: string) => {
+    const editor = composerEditorRef.current;
+    editor?.focus();
+    editor?.setText(`${prompt} ${editor.getText()}`);
+  };
 
   const isEmpty = messages.length === 0 && status === 'idle';
   const showOffline = isEmpty && bridgeStatus !== 'ready';

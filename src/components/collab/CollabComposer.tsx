@@ -22,7 +22,6 @@ export function CollabComposer() {
         onStop={() => {}}
         allowSendWhileRunning
         extensionsEnabled={false}
-        hideStatusStack
         disabled={disabled}
         placeholder="把要完成的事告诉指挥家…"
         modelSelector={<ConductorModelSelector />}

@@ -14,31 +14,11 @@ describe('composerPlainText', () => {
     expect(composerPlainText(el)).toBe('Hello world');
   });
 
-  it('extracts data-ref-text from skill chips', () => {
-    const chip = document.createElement('span');
-    chip.className = 'skill-chip';
-    chip.contentEditable = 'false';
-    chip.dataset.refText = 'Enter Plan mode: full prompt here';
-    chip.textContent = '/plan';
-    el.appendChild(chip);
-    expect(composerPlainText(el)).toBe('Enter Plan mode: full prompt here');
-  });
-
   it('handles BR as newline', () => {
     el.appendChild(document.createTextNode('Line 1'));
     el.appendChild(document.createElement('br'));
     el.appendChild(document.createTextNode('Line 2'));
     expect(composerPlainText(el)).toBe('Line 1\nLine 2');
-  });
-
-  it('handles mixed content: text + chip + text', () => {
-    el.appendChild(document.createTextNode('Before '));
-    const chip = document.createElement('span');
-    chip.dataset.refText = 'plan prompt';
-    chip.textContent = '/plan';
-    el.appendChild(chip);
-    el.appendChild(document.createTextNode(' after'));
-    expect(composerPlainText(el)).toBe('Before plan prompt after');
   });
 
   it('handles nested div content with newline separator', () => {
@@ -78,15 +58,6 @@ describe('normalizeComposerDom', () => {
     normalizeComposerDom(el);
     expect(el.querySelector('p')).toBeNull();
     expect(el.textContent).toContain('Paragraph');
-  });
-
-  it('preserves skill chip spans', () => {
-    const chip = document.createElement('span');
-    chip.dataset.refText = 'prompt text';
-    chip.textContent = '/skill';
-    el.appendChild(chip);
-    normalizeComposerDom(el);
-    expect(el.querySelector('[data-ref-text]')).not.toBeNull();
   });
 
   it('preserves BR elements', () => {

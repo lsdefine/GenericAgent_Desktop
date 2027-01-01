@@ -1,6 +1,6 @@
 import { IconChecklistStroked, IconFlagStroked, IconLightningStroked, IconShareStroked, IconShieldStroked, IconSearchStroked } from '@douyinfe/semi-icons';
 import { useI18n } from '../../i18n';
-import { BUILTIN_SKILLS, type SkillDef } from './Composer/skills';
+import { BUILTIN_SKILLS } from './Composer/skills';
 import wordmarkLight from '../../assets/generic-agent-black.svg';
 import wordmarkDark from '../../assets/generic-agent-white.svg';
 import './emptyState.css';
@@ -15,7 +15,7 @@ const SKILL_ICONS: Record<string, React.ReactNode> = {
 };
 
 interface Props {
-  onPresetClick: (skill: SkillDef) => void;
+  onPresetClick: (prompt: string) => void;
 }
 
 export function EmptyState({ onPresetClick }: Props) {
@@ -33,10 +33,10 @@ export function EmptyState({ onPresetClick }: Props) {
             key={skill.id}
             type="button"
             className="empty-state-preset-btn"
-            onClick={() => onPresetClick(skill)}
+            onClick={() => onPresetClick(skill.prompt)}
           >
             <span className="empty-state-preset-icon">{SKILL_ICONS[skill.id]}</span>
-            <span>{t(`preset.${skill.id}.t`) || skill.title}</span>
+            <span>{t(`preset.${skill.id}.t`)}</span>
           </button>
         ))}
       </div>

@@ -14,28 +14,6 @@ vi.mock('../components/chat/Composer/usePlaceholder', () => ({
   usePlaceholder: () => ({ text: 'Type a message' }),
 }));
 
-vi.mock('../components/chat/Composer/CompletionDrawer', () => ({
-  CompletionDrawer: () => null,
-}));
-
-vi.mock('../components/chat/Composer/ContextMenu', () => ({
-  ContextMenu: ({ onUploadFile }: { onUploadFile: () => void }) => (
-    <button type="button" onClick={onUploadFile}>Attach</button>
-  ),
-}));
-
-vi.mock('../components/chat/Composer/ModelSelector', () => ({
-  ModelSelector: () => null,
-}));
-
-vi.mock('../components/chat/Composer/SkillPanel', () => ({
-  SkillPanel: () => null,
-}));
-
-vi.mock('../components/chat/Composer/StatusStack', () => ({
-  StatusStack: () => null,
-}));
-
 vi.mock('../stores/settings', () => ({
   useSettingsStore: (selector: (state: { lang: 'en' | 'zh' }) => unknown) => selector({ lang: 'en' }),
 }));
@@ -54,7 +32,6 @@ vi.mock('../components/chat/Composer/RichEditorInput', () => {
     ref: React.ForwardedRef<{
       clear: () => void;
       focus: () => void;
-      setSkillChip: () => void;
       getElement: () => HTMLTextAreaElement | null;
     }>,
   ) {
@@ -66,7 +43,6 @@ vi.mock('../components/chat/Composer/RichEditorInput', () => {
         onInput('');
       },
       focus() {},
-      setSkillChip() {},
       getElement() {
         return null;
       },
@@ -131,6 +107,9 @@ describe('Composer attachment lifecycle', () => {
     render(<Composer onSend={vi.fn()} onStop={vi.fn()} isGenerating={false} />);
 
     const fileInput = document.querySelector('input[type="file"]:not([accept])') as HTMLInputElement;
+    const pick = vi.spyOn(fileInput, 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Attach' }));
+    expect(pick).toHaveBeenCalledOnce();
     const file = new File(['hello'], 'draft.txt', { type: 'text/plain' });
     fireEvent.change(fileInput, { target: { files: [file] } });
 
@@ -167,7 +146,7 @@ describe('Composer attachment lifecycle', () => {
     const { container } = render(<Composer onSend={send} onStop={vi.fn()} isGenerating={false}
       extensionsEnabled={false} placeholder="Conductor text" />);
     expect(container.querySelector('input[type="file"]')).toBeNull();
-    expect(screen.queryByText('Attach')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Attach' })).toBeNull();
     const root = container.querySelector('[data-slot="composer-root"]')!;
     fireEvent.drop(root, { dataTransfer: { files: [new File(['hi'], 'blocked.txt')] } });
     const editor = screen.getByPlaceholderText('Conductor text');
