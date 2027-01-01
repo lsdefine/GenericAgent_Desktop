@@ -6,7 +6,6 @@ import { ToolPart } from './ToolPart';
 import { ResultPart } from './ResultPart';
 import { SummaryPart } from './SummaryPart';
 import { ApprovalPart } from './ApprovalPart';
-import { ResponseLoadingIndicator, StreamStallIndicator } from '../StreamIndicators';
 
 interface Props {
   segments: ParsedSegment[];
@@ -15,23 +14,12 @@ interface Props {
 }
 
 export const MessageParts = memo(function MessageParts({ segments, isStreaming, messageId = '' }: Props) {
-  if (segments.length === 0 && isStreaming) {
-    return (
-      <div data-slot="aui_assistant-message-content">
-        <ResponseLoadingIndicator />
-      </div>
-    );
-  }
-
   if (segments.length === 0) return null;
 
   // Stale part fallback: when message is settled, force inFlight to false
   const resolvedSegments = isStreaming ? segments : segments.map(seg =>
     seg.inFlight ? { ...seg, inFlight: false } : seg
   );
-
-  const totalContentLength = resolvedSegments.reduce((acc, s) => acc + s.content.length, 0);
-  const hasActiveApproval = resolvedSegments.some(s => s.type === 'approval');
 
   return (
     <div data-slot="aui_assistant-message-content">
@@ -54,7 +42,6 @@ export const MessageParts = memo(function MessageParts({ segments, isStreaming, 
             return null;
         }
       })}
-      {isStreaming && !hasActiveApproval && <StreamStallIndicator contentLength={totalContentLength} />}
     </div>
   );
 });

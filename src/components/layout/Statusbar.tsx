@@ -1,10 +1,8 @@
 import { version as desktopVersion } from '../../../src-tauri/tauri.conf.json';
 import { useState, useCallback, type ReactNode } from 'react';
-import { useChatStore } from '../../stores/chat';
 import { useConductorStore } from '../../stores/conductor';
 import { useI18n } from '../../i18n';
 import { useBridgeStatus } from '../../hooks/useBridgeStatus';
-import { LiveDuration } from './LiveDuration';
 import { BridgeMenuPanel } from './BridgeMenuPanel';
 import { ConductorMenuPanel } from './ConductorMenuPanel';
 
@@ -67,18 +65,8 @@ function DotIcon({ status }: { status: DotStatus }) {
   );
 }
 
-function SpinnerIcon() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" className="ga-statusbar-spinner">
-      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" strokeDasharray="28 10" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 export function Statusbar() {
   const { t } = useI18n();
-  const chatStatus = useChatStore((s) => s.status);
-  const turnStartedAt = useChatStore((s) => s.turnStartedAt);
   const [panelOpen, setPanelOpen] = useState(false);
   const [conductorPanelOpen, setConductorPanelOpen] = useState(false);
 
@@ -132,13 +120,6 @@ export function Statusbar() {
         </div>
       </div>
       <div className="ga-statusbar-group">
-        {chatStatus === 'running' && turnStartedAt && (
-          <StatusItem
-            icon={<SpinnerIcon />}
-            label="Turn"
-            detail={<LiveDuration since={turnStartedAt} />}
-          />
-        )}
         <StatusItem label={`v${desktopVersion}`} />
       </div>
     </footer>

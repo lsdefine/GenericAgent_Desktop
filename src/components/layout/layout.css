@@ -204,14 +204,6 @@
   flex-shrink: 0;
 }
 
-.ga-statusbar-spinner {
-  animation: ga-spin 1s linear infinite;
-}
-
-@keyframes ga-spin {
-  to { transform: rotate(360deg); }
-}
-
 .ga-statusbar-dot--pulse {
   animation: ga-dot-pulse 1.2s ease-in-out infinite;
 }

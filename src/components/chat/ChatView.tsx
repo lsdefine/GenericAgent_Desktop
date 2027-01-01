@@ -37,16 +37,11 @@ function ChatBody() {
   );
 
   const isEmpty = messages.length === 0 && status === 'idle';
-  const showOffline = isEmpty && bridgeStatus !== 'ready';
 
   return view.chatLayout({
-    h, empty: isEmpty, lang, editorRef: composerEditorRef, wordmarkLight, wordmarkDark,
+    h, empty: isEmpty, loading, bridgeStatus, lang, t, editorRef: composerEditorRef, wordmarkLight, wordmarkDark,
     icons: { flag: IconFlagStroked, lightning: IconLightningStroked, share: IconShareStroked, shield: IconShieldStroked, search: IconSearchStroked },
-    body: loading ? (
-      <div className="ga-chat-offline" role="status">正在恢复会话…</div>
-    ) : showOffline ? (
-      <div className="ga-chat-offline">{bridgeStatus === 'connecting' ? t('bridge.connecting') : t('bridge.offline')}</div>
-    ) : isEmpty ? null : <Thread />,
+    body: isEmpty ? null : <Thread />,
     composer: (
       <Composer
         key={activeSessionId ?? "new"}
