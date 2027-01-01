@@ -12,7 +12,6 @@ const LABELS = {
   file: { zh: '文件…', en: 'File…' },
   image: { zh: '图片…', en: 'Image…' },
   paste: { zh: '粘贴图片', en: 'Paste image' },
-  hint: { zh: '提示：输入 @ 以内联引用文件', en: 'Tip: type @ to reference files inline' },
 };
 
 export function ContextMenu({ onUploadFile, onUploadImage, onPasteImage }: Props) {
@@ -76,7 +75,6 @@ export function ContextMenu({ onUploadFile, onUploadImage, onPasteImage }: Props
             <span data-slot="context-menu-icon"><ClipboardIcon /></span>
             <span data-slot="context-menu-label">{t('paste')}</span>
           </button>
-          <div data-slot="context-menu-hint">{t('hint')}</div>
         </div>
       )}
     </div>

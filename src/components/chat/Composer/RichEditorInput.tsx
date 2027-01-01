@@ -1,12 +1,11 @@
 import { useRef, useCallback, useEffect, useImperativeHandle, forwardRef } from 'react';
-import { composerPlainText, normalizeComposerDom, replaceAllContent, insertChipWithSpace, replaceWithSkillChip } from './rich-editor';
+import { composerPlainText, normalizeComposerDom, placeCaretEnd, replaceWithSkillChip } from './rich-editor';
 
 export interface RichEditorHandle {
   focus: () => void;
   clear: () => void;
   getText: () => string;
   setText: (text: string) => void;
-  insertChip: (kind: string, value: string, label?: string) => void;
   setSkillChip: (id: string, prompt: string) => void;
   getElement: () => HTMLDivElement | null;
 }
@@ -18,45 +17,30 @@ interface Props {
   onKeyDown: (e: React.KeyboardEvent) => void;
   onSlashTrigger?: (query: string) => void;
   onSlashDismiss?: () => void;
-  onAtTrigger?: (query: string) => void;
-  onAtDismiss?: () => void;
   onPasteFiles?: (files: File[]) => void;
 }
 
 export const RichEditorInput = forwardRef<RichEditorHandle, Props>(function RichEditorInput(
-  { placeholder, disabled, onInput, onKeyDown, onSlashTrigger, onSlashDismiss, onAtTrigger, onAtDismiss, onPasteFiles },
+  { placeholder, disabled, onInput, onKeyDown, onSlashTrigger, onSlashDismiss, onPasteFiles },
   ref,
 ) {
   const editorRef = useRef<HTMLDivElement>(null);
   const isComposingRef = useRef(false);
-  const lastTextRef = useRef('');
 
   useImperativeHandle(ref, () => ({
     focus() {
       editorRef.current?.focus();
     },
     clear() {
-      if (editorRef.current) {
-        editorRef.current.textContent = '';
-        lastTextRef.current = '';
-      }
+      if (editorRef.current) editorRef.current.textContent = '';
     },
-    getText() {
-      return editorRef.current ? composerPlainText(editorRef.current) : '';
-    },
+    getText: () => editorRef.current ? composerPlainText(editorRef.current) : '',
     setText(text: string) {
-      if (editorRef.current) {
-        replaceAllContent(editorRef.current, text);
-        lastTextRef.current = text;
-        onInput(text);
-      }
-    },
-    insertChip(kind: string, value: string, label?: string) {
-      if (editorRef.current) {
-        editorRef.current.focus();
-        insertChipWithSpace(editorRef.current, kind, value, label);
-        fireInput();
-      }
+      const el = editorRef.current;
+      if (!el) return;
+      el.textContent = text;
+      placeCaretEnd(el);
+      onInput(text);
     },
     setSkillChip(id: string, prompt: string) {
       if (editorRef.current) {
@@ -72,7 +56,6 @@ export const RichEditorInput = forwardRef<RichEditorHandle, Props>(function Rich
   const fireInput = useCallback(() => {
     if (!editorRef.current) return;
     const text = composerPlainText(editorRef.current);
-    lastTextRef.current = text;
     onInput(text);
 
     // Slash trigger detection
@@ -82,15 +65,7 @@ export const RichEditorInput = forwardRef<RichEditorHandle, Props>(function Rich
     } else {
       onSlashDismiss?.();
     }
-
-    // @ trigger detection: find last `@` not inside a chip
-    const atMatch = text.match(/@([^\s@]*)$/);
-    if (atMatch) {
-      onAtTrigger?.(atMatch[1]);
-    } else {
-      onAtDismiss?.();
-    }
-  }, [onInput, onSlashTrigger, onSlashDismiss, onAtTrigger, onAtDismiss]);
+  }, [onInput, onSlashTrigger, onSlashDismiss]);
 
   const handleInput = useCallback(() => {
     if (isComposingRef.current) return;

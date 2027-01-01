@@ -31,7 +31,7 @@ export const en: Record<string, string> = {
   'preset.add.t': 'Custom',
   'preset.add.d': 'Save any prompt as a function',
   'composer.placeholder': 'What are we building?',
-  'composer.placeholder.new.0': 'What are we building? @ mention files · / invoke skills',
+  'composer.placeholder.new.0': 'What are we building? / invoke skills',
   'composer.placeholder.new.1': 'Give GA a task',
   'composer.placeholder.new.2': "What's on your mind?",
   'composer.placeholder.new.3': 'Describe what you need',

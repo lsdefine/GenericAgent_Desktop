@@ -4,7 +4,6 @@ import { createComposerDraft, type ComposerDraft } from '../../../stores/compose
 import type { SendOptions } from '../../../stores/chat';
 import { RichEditorInput, type RichEditorHandle } from './RichEditorInput';
 import { CompletionDrawer } from './CompletionDrawer';
-import { AtRefPopover } from './AtRefPopover';
 import { ContextMenu } from './ContextMenu';
 import { AttachmentStrip, type AttachmentFile } from './AttachmentStrip';
 import { SkillPanel } from './SkillPanel';
@@ -61,13 +60,12 @@ function ComposerBody({ draft: suppliedDraft, onSend, onStop, isGenerating, edit
 
   useLayoutEffect(() => {
     const el = editorRef.current?.getElement();
-    // Only our own editor DOM is cached, including skill/reference chips.
+    // Only our own editor DOM is cached, including skill chips.
     if (!html && !plainText) editorRef.current?.clear();
     else if (el && el.innerHTML !== html) el.innerHTML = html;
   }, [html, plainText, editorRef, Layout]);
   const [isDragOver, setIsDragOver] = useState(false);
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
-  const [atQuery, setAtQuery] = useState<string | null>(null);
 
   useEffect(() => {
     const el = composerRef.current;
@@ -189,26 +187,6 @@ function ComposerBody({ draft: suppliedDraft, onSend, onStop, isGenerating, edit
     setSlashQuery(null);
   }, []);
 
-  const handleAtTrigger = useCallback((query: string) => {
-    setAtQuery(query);
-  }, []);
-
-  const handleAtDismiss = useCallback(() => {
-    setAtQuery(null);
-  }, []);
-
-  const handleAtConfirm = useCallback((kind: string, value: string) => {
-    // Remove the `@query` text from editor, then insert chip
-    const currentText = editorRef.current?.getText() || '';
-    const atIdx = currentText.lastIndexOf('@');
-    if (atIdx >= 0) {
-      editorRef.current?.setText(currentText.slice(0, atIdx));
-    }
-    editorRef.current?.insertChip(kind, value);
-    editorRef.current?.focus();
-    setAtQuery(null);
-  }, []);
-
   const handlePasteFiles = useCallback((files: File[]) => {
     processFiles(files);
   }, [processFiles]);
@@ -277,7 +255,6 @@ function ComposerBody({ draft: suppliedDraft, onSend, onStop, isGenerating, edit
   const input = <RichEditorInput ref={editorRef} placeholder={placeholder ?? ''} disabled={disabled || sending}
     onInput={handleEditorInput} onKeyDown={handleKeyDown}
     onSlashTrigger={extensionsEnabled ? handleSlashTrigger : undefined} onSlashDismiss={handleSlashDismiss}
-    onAtTrigger={extensionsEnabled ? handleAtTrigger : undefined} onAtDismiss={handleAtDismiss}
     onPasteFiles={extensionsEnabled ? handlePasteFiles : undefined} />;
   const status = extensionsEnabled && !hideStatusStack && <StatusStack />;
   const files = extensionsEnabled && <AttachmentStrip files={attachments} onRemove={handleRemoveAttachment} />;
@@ -285,11 +262,8 @@ function ComposerBody({ draft: suppliedDraft, onSend, onStop, isGenerating, edit
     onPasteImage={handlePasteFromClipboard} />;
   const skills = extensionsEnabled && <SkillPanel onSelect={handleSkillSelect} />;
   const submit = <PrimaryCTA state={ctaState} onSend={handleSend} onStop={onStop} />;
-  const popovers = extensionsEnabled && <>
-    <CompletionDrawer visible={slashQuery !== null} query={slashQuery || ''}
-      onSelect={handleCompletionSelect} onClose={handleSlashDismiss} />
-    <AtRefPopover visible={atQuery !== null} query={atQuery || ''} onConfirm={handleAtConfirm} onClose={handleAtDismiss} />
-  </>;
+  const popovers = extensionsEnabled && <CompletionDrawer visible={slashQuery !== null} query={slashQuery || ''}
+    onSelect={handleCompletionSelect} onClose={handleSlashDismiss} />;
 
   return (
     <div

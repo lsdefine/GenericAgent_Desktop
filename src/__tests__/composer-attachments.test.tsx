@@ -18,10 +18,6 @@ vi.mock('../components/chat/Composer/CompletionDrawer', () => ({
   CompletionDrawer: () => null,
 }));
 
-vi.mock('../components/chat/Composer/AtRefPopover', () => ({
-  AtRefPopover: () => null,
-}));
-
 vi.mock('../components/chat/Composer/ContextMenu', () => ({
   ContextMenu: ({ onUploadFile }: { onUploadFile: () => void }) => (
     <button type="button" onClick={onUploadFile}>Attach</button>
@@ -57,10 +53,7 @@ vi.mock('../components/chat/Composer/RichEditorInput', () => {
     },
     ref: React.ForwardedRef<{
       clear: () => void;
-      getText: () => string;
-      setText: (text: string) => void;
       focus: () => void;
-      insertChip: () => void;
       setSkillChip: () => void;
       getElement: () => HTMLTextAreaElement | null;
     }>,
@@ -72,20 +65,12 @@ vi.mock('../components/chat/Composer/RichEditorInput', () => {
         setValue('');
         onInput('');
       },
-      getText() {
-        return value;
-      },
-      setText(text: string) {
-        setValue(text);
-        onInput(text);
-      },
       focus() {},
-      insertChip() {},
       setSkillChip() {},
       getElement() {
         return null;
       },
-    }), [value, onInput]);
+    }), [onInput]);
 
     return (
       <textarea

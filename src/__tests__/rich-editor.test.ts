@@ -34,11 +34,11 @@ describe('composerPlainText', () => {
   it('handles mixed content: text + chip + text', () => {
     el.appendChild(document.createTextNode('Before '));
     const chip = document.createElement('span');
-    chip.dataset.refText = '@file:`/tmp/x.ts`';
-    chip.textContent = '@x.ts';
+    chip.dataset.refText = 'plan prompt';
+    chip.textContent = '/plan';
     el.appendChild(chip);
     el.appendChild(document.createTextNode(' after'));
-    expect(composerPlainText(el)).toBe('Before @file:`/tmp/x.ts` after');
+    expect(composerPlainText(el)).toBe('Before plan prompt after');
   });
 
   it('handles nested div content with newline separator', () => {
@@ -80,7 +80,7 @@ describe('normalizeComposerDom', () => {
     expect(el.textContent).toContain('Paragraph');
   });
 
-  it('preserves ref-chip spans', () => {
+  it('preserves skill chip spans', () => {
     const chip = document.createElement('span');
     chip.dataset.refText = 'prompt text';
     chip.textContent = '/skill';

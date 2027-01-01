@@ -1,11 +1,9 @@
 import { memo, useMemo, useRef, useLayoutEffect } from 'react';
 import type { Message } from '../../../services/chat';
-import { buildThreadGroups, type ThreadGroup } from '../../../lib/thread-grouping';
+import { buildThreadGroups, firstVisibleGroup } from '../../../lib/thread-grouping';
 import { TurnPair } from './TurnPair';
 import { UserMessage } from './UserMessage';
 import { InlineError } from './InlineError';
-
-const RENDER_BUDGET = 300;
 
 interface Props {
   messages: Message[];
@@ -13,13 +11,6 @@ interface Props {
   budgetMultiplier: number;
   onShowEarlier: () => void;
   scrollRef: React.RefObject<HTMLDivElement>;
-}
-
-function getGroupPartCount(group: ThreadGroup): number {
-  if (group.kind === 'turn') {
-    return group.turns.reduce((sum, t) => sum + t.segments.length, 0);
-  }
-  return 1;
 }
 
 export const MessageList = memo(function MessageList({
@@ -32,22 +23,8 @@ export const MessageList = memo(function MessageList({
   const groups = useMemo(() => buildThreadGroups(messages), [messages]);
   const savedDistanceRef = useRef<number | null>(null);
 
-  // Compute cutoff index
-  const cutoffIndex = useMemo(() => {
-    if (!isFinite(budgetMultiplier)) return 0;
-    const totalBudget = RENDER_BUDGET * budgetMultiplier;
-    let accumulated = 0;
-    for (let i = groups.length - 1; i >= 0; i--) {
-      accumulated += getGroupPartCount(groups[i]);
-      if (accumulated > totalBudget) {
-        return Math.min(i + 1, groups.length - 1);
-      }
-    }
-    return 0;
-  }, [groups, budgetMultiplier]);
-
-  const visibleGroups = useMemo(() => groups.slice(cutoffIndex), [groups, cutoffIndex]);
-  const hiddenCount = cutoffIndex;
+  const hiddenCount = firstVisibleGroup(groups, budgetMultiplier);
+  const visibleGroups = groups.slice(hiddenCount);
 
   // Scroll position restore after expanding earlier messages
   useLayoutEffect(() => {
@@ -81,14 +58,13 @@ export const MessageList = memo(function MessageList({
         </button>
       )}
       {visibleGroups.map((group, i) => {
-        const globalIndex = cutoffIndex + i;
         if (group.kind === 'turn') {
           return (
             <TurnPair
               key={group.assistantMsg.id}
               userMsg={group.userMsg}
               assistantMsg={group.assistantMsg}
-              isStreaming={isRunning && globalIndex === groups.length - 1}
+              isStreaming={isRunning && i === visibleGroups.length - 1}
             />
           );
         }

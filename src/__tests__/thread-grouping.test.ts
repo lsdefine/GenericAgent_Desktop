@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { buildThreadGroups } from '../lib/thread-grouping';
+import { buildThreadGroups, firstVisibleGroup } from '../lib/thread-grouping';
 import type { Message } from '../services/chat';
 
 function msg(overrides: Partial<Message> & { id: string; role: Message['role'] }): Message {
@@ -19,8 +19,6 @@ describe('buildThreadGroups', () => {
     if (groups[0].kind === 'turn') {
       expect(groups[0].userMsg.id).toBe('1');
       expect(groups[0].assistantMsg.id).toBe('2');
-      expect(groups[0].turns).toHaveLength(1);
-      expect(groups[0].turns[0].segments).toHaveLength(1);
     }
   });
 
@@ -62,7 +60,7 @@ describe('buildThreadGroups', () => {
     expect(groups[1].kind).toBe('turn');
   });
 
-  it('parses turn_segs into multiple turns', () => {
+  it('keeps the original assistant message for deferred parsing', () => {
     const messages: Message[] = [
       msg({ id: '1', role: 'user', content: 'Do it' }),
       msg({ id: '2', role: 'assistant', content: 'Turn1\nTurn2', turn_segs: ['Turn 1 content', 'Turn 2 content'] }),
@@ -70,9 +68,7 @@ describe('buildThreadGroups', () => {
     const groups = buildThreadGroups(messages);
     expect(groups).toHaveLength(1);
     if (groups[0].kind === 'turn') {
-      expect(groups[0].turns).toHaveLength(2);
-      expect(groups[0].turns[0].index).toBe(0);
-      expect(groups[0].turns[1].index).toBe(1);
+      expect(groups[0].assistantMsg).toBe(messages[1]);
     }
   });
 
@@ -105,14 +101,13 @@ describe('buildThreadGroups', () => {
     expect(buildThreadGroups([])).toEqual([]);
   });
 
-  it('calculates weight from segment content length', () => {
-    const messages: Message[] = [
-      msg({ id: '1', role: 'user', content: 'q' }),
-      msg({ id: '2', role: 'assistant', content: 'A long answer with many characters' }),
-    ];
-    const groups = buildThreadGroups(messages);
-    if (groups[0].kind === 'turn') {
-      expect(groups[0].turns[0].weight).toBeGreaterThan(0);
-    }
+  it('keeps pairs intact and reveals oversized turns in one click each', () => {
+    const groups = buildThreadGroups(['a', 'b', 'c'].flatMap(id => [
+      msg({ id, role: 'user' }),
+      msg({ id: id + '1', role: 'assistant', content: 'x'.repeat(400_000) }),
+    ]));
+    expect(firstVisibleGroup(groups, 1)).toBe(2);
+    expect(firstVisibleGroup(groups, 2)).toBe(1);
+    expect(firstVisibleGroup(groups, Infinity)).toBe(0);
   });
 });

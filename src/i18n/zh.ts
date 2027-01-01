@@ -31,7 +31,7 @@ export const zh: Record<string, string> = {
   'preset.add.t': '自定义',
   'preset.add.d': '任意一句话存为功能',
   'composer.placeholder': '今天帮你做些什么？',
-  'composer.placeholder.new.0': '今天帮你做些什么？@ 引用文件；/ 调用预设技能',
+  'composer.placeholder.new.0': '今天帮你做些什么？/ 调用预设技能',
   'composer.placeholder.new.1': '给 GA 一个任务',
   'composer.placeholder.new.2': '有什么想法？',
   'composer.placeholder.new.3': '描述你的需求',
