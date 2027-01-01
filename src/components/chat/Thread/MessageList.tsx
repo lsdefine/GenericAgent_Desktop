@@ -25,7 +25,9 @@ export const MessageList = memo(function MessageList({
   const groups = useMemo(() => buildThreadGroups(messages), [messages]);
   const { lang } = useI18n();
   const [loading, setLoading] = useState(false);
-  const hiddenCount = firstVisibleGroup(groups, budgetMultiplier);
+  // Only a new history page or an explicit expansion changes the visible boundary.
+  const hiddenCount = useMemo(() => firstVisibleGroup(groups, budgetMultiplier),
+    [messages[0]?.id, budgetMultiplier]);
   const visibleGroups = groups.slice(hiddenCount);
   const hasEarlier = hiddenCount > 0 || Number(messages[0]?.id) > 1;
   const button = useRef<HTMLButtonElement>(null);

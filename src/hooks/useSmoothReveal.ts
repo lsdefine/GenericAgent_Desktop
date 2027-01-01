@@ -1,78 +1,43 @@
 import { useState, useRef, useEffect } from 'react';
 
-const REVEAL_DRAIN_MS = 500;
-const REVEAL_MAX_CHARS_PER_FRAME = 30;
-const REVEAL_MIN_COMMIT_MS = 33;
-const REVEAL_SNAP_THRESHOLD = 5000;
-
 export function useSmoothReveal(fullText: string, isStreaming: boolean): string {
   const [displayed, setDisplayed] = useState(fullText);
-  const shownRef = useRef(fullText);
-  const lastCommitRef = useRef(0);
-  const rafRef = useRef<number | null>(null);
-  const fullTextRef = useRef(fullText);
-  fullTextRef.current = fullText;
+  const target = useRef(fullText);
+  const animate = isStreaming && fullText.startsWith(displayed) && fullText.length - displayed.length <= 5000;
 
   useEffect(() => {
-    if (!isStreaming) {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      shownRef.current = fullText;
-      setDisplayed(fullText);
-      return;
-    }
+    target.current = fullText;
+    if (!animate) setDisplayed(fullText);
+  }, [fullText, animate]);
 
-    if (!fullText.startsWith(shownRef.current)) {
-      shownRef.current = fullText;
-      setDisplayed(fullText);
-      return;
-    }
-
-    if (fullText.length - shownRef.current.length > REVEAL_SNAP_THRESHOLD) {
-      shownRef.current = fullText;
-      setDisplayed(fullText);
-      return;
-    }
-
+  // New chunks extend the target without restarting the current reveal window.
+  const pending = animate && displayed !== fullText;
+  useEffect(() => {
+    if (!pending) return;
+    let start = performance.now();
+    let from = displayed.length;
+    let last = 0;
     function tick() {
-      rafRef.current = null;
       const now = performance.now();
-      if (now - lastCommitRef.current < REVEAL_MIN_COMMIT_MS) {
-        rafRef.current = requestAnimationFrame(tick);
-        return;
+      const elapsed = now - start;
+      const text = target.current;
+      const count = text.length - from;
+      let end = from + Math.ceil(Math.max(elapsed / 33, count * elapsed / 240));
+      if ((text.codePointAt(end - 1) ?? 0) > 0xffff) end++; // Keep surrogate pairs together.
+      if (end >= text.length || elapsed - last >= 33) {
+        last = elapsed;
+        setDisplayed(text.slice(0, end));
+        if (end >= text.length) {
+          from = text.length;
+          start = now;
+          last = 0;
+        }
       }
-
-      const target = fullTextRef.current;
-      const remaining = target.length - shownRef.current.length;
-      if (remaining <= 0) return;
-
-      const framesLeft = Math.max(1, Math.ceil(REVEAL_DRAIN_MS / 16.67));
-      const charsThisFrame = Math.min(
-        REVEAL_MAX_CHARS_PER_FRAME,
-        Math.ceil(remaining / framesLeft),
-      );
-      shownRef.current = target.slice(0, shownRef.current.length + charsThisFrame);
-      setDisplayed(shownRef.current);
-      lastCommitRef.current = now;
-
-      if (shownRef.current.length < target.length) {
-        rafRef.current = requestAnimationFrame(tick);
-      }
+      frame = requestAnimationFrame(tick);
     }
+    let frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [pending]);
 
-    if (shownRef.current.length < fullText.length && rafRef.current === null) {
-      rafRef.current = requestAnimationFrame(tick);
-    }
-
-    return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-    };
-  }, [fullText, isStreaming]);
-
-  return isStreaming ? displayed : fullText;
+  return animate ? displayed : fullText;
 }

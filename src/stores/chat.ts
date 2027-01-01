@@ -36,7 +36,7 @@ interface ChatState {
 }
 
 // rAF throttle state for partial updates (WS path)
-let pendingPartial: Message | null = null;
+let livePartial: Message | undefined;
 let rafId: number | null = null;
 
 // Fallback polling state
@@ -70,6 +70,7 @@ export const useChatStore = create<ChatState>((set, get) => {
 
   const recent = new Map<string, Message[]>();
   let listGeneration = 0;
+  let sendGeneration = -1;
 
   function turnState(id: string, running: boolean, messages: Message[] = []) {
     const runningSessions = new Set(get().runningSessions);
@@ -83,19 +84,16 @@ export const useChatStore = create<ChatState>((set, get) => {
     return { runningSessions, turnStartedAt: turnStartMap.get(id) ?? null };
   }
 
-  function flushPartial() {
+  function clearPartial() {
+    if (rafId !== null) cancelAnimationFrame(rafId);
     rafId = null;
-    if (!pendingPartial) return;
-    const partial = pendingPartial;
-    pendingPartial = null;
-    set({ messages: mergeMessages(get().messages, [], partial) });
+    livePartial = undefined;
   }
 
   function stopPolling() {
     pollGeneration++;
     if (pollTimer !== null) { clearInterval(pollTimer); pollTimer = null; }
-    if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
-    pendingPartial = null;
+    clearPartial();
   }
 
   function schedulePoll(id: string) {
@@ -115,7 +113,14 @@ export const useChatStore = create<ChatState>((set, get) => {
       const after = get().messages.reduce((n, m) => Math.max(n, Number(m.id) || 0), 0);
       const result = await (after ? pollMessages(id, String(after)) : pollMessages(id));
       if (generation !== pollGeneration) return;
-      const messages = mergeMessages(get().messages, result.messages, result.partial);
+      // Keep newer WS text received during this request, but always accept completion.
+      const live = livePartial;
+      clearPartial();
+      const snapshot = result.partial;
+      const preferLive = live && result.status === 'running' && (snapshot
+        ? (live.turn_started ?? 0) >= (snapshot.turn_started ?? 0) && !snapshot.content.startsWith(live.content)
+        : !result.messages.some(m => m.role === 'assistant' || m.role === 'error'));
+      const messages = mergeMessages(get().messages, result.messages, preferLive ? live : snapshot);
       set({ loadingSession: false, messages, status: result.status, model: result.model ?? get().model,
         ...turnState(id, result.status === 'running', messages) });
     } catch (error) {
@@ -123,6 +128,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (restore) get().setActiveSession(null);
       if (restore || get().status !== 'running') useNotificationStore.getState().notify({ kind: 'error', message: String(error) });
     } finally {
+      if (generation === sendGeneration) sendGeneration = -1;
       if (generation === pollGeneration && get().status === 'running') schedulePoll(id);
     }
   }
@@ -130,10 +136,13 @@ export const useChatStore = create<ChatState>((set, get) => {
   // Real-time partial updates via WebSocket — rAF throttled (faster path)
   subscribe('partial-update', (data: unknown) => {
     const evt = data as Partial<Message> & { sessionId?: string };
-    const { activeSessionId } = get();
-    if (!evt.sessionId || evt.sessionId !== activeSessionId) return;
+    const { activeSessionId, status, messages } = get();
+    if (status !== 'running' || evt.sessionId !== activeSessionId) return;
+    const last = livePartial ?? messages[messages.length - 1];
+    const since = last?.turn_started ?? (last?.createdAt ?? 0) / 1000;
+    if (evt.turn_started && evt.turn_started < since) return;
 
-    pendingPartial = {
+    livePartial = {
       id: PARTIAL_MSG_ID,
       role: 'assistant',
       content: evt.content ?? evt.turn_segs?.join('') ?? '',
@@ -144,7 +153,10 @@ export const useChatStore = create<ChatState>((set, get) => {
     };
 
     if (rafId === null) {
-      rafId = requestAnimationFrame(flushPartial);
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        set({ messages: mergeMessages(get().messages, [], livePartial) });
+      });
     }
   });
 
@@ -157,6 +169,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     if (evt.sessionId !== get().activeSessionId || get().loadingSession) {
       set({ runningSessions: turnState(evt.sessionId, running).runningSessions });
     } else if (running) {
+      if (pollGeneration === sendGeneration) return; // Keep the post-send refresh in flight.
       stopPolling();
       set({ status: 'running', ...turnState(evt.sessionId, true) });
       schedulePoll(evt.sessionId);
@@ -216,6 +229,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         if (get().activeSessionId === current) {
           set({ activeSessionId: id, status: 'running', ...turnState(id, true) });
           void refresh(id);
+          sendGeneration = pollGeneration;
         }
         const orderAt = Date.now() / 1000;
         set(s => ({ sessions: s.sessions.map(ss => ss.id === id ? { ...ss, orderAt } : ss) }));
