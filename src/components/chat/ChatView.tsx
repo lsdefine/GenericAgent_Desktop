@@ -5,7 +5,9 @@ import { useI18n } from '../../i18n';
 import { Thread } from './Thread';
 import { Composer } from './Composer';
 import { ModelSelector } from './Composer/ModelSelector';
-import { EmptyState } from './EmptyState';
+import { IconFlagStroked, IconLightningStroked, IconShareStroked, IconShieldStroked, IconSearchStroked } from '@douyinfe/semi-icons';
+import wordmarkLight from '../../assets/generic-agent-black.svg';
+import wordmarkDark from '../../assets/generic-agent-white.svg';
 import type { RichEditorHandle } from './Composer/RichEditorInput';
 import { getComposerDraft } from '../../stores/composerDrafts';
 import { PresentationHost, usePresentation } from './presentation';
@@ -17,7 +19,7 @@ export function ChatView() {
 
 function ChatBody() {
   const view = usePresentation();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const bridgeStatus = useBridgeStatus();
   const activeSessionId = useChatStore((s) => s.activeSessionId);
   const status = useChatStore((s) => s.status);
@@ -34,26 +36,19 @@ function ChatBody() {
     [sendMessage],
   );
 
-  const handlePresetClick = (prompt: string) => {
-    const editor = composerEditorRef.current;
-    editor?.focus();
-    editor?.setText(`${prompt} ${editor.getText()}`);
-  };
-
   const isEmpty = messages.length === 0 && status === 'idle';
   const showOffline = isEmpty && bridgeStatus !== 'ready';
 
-  return view.chatLayout({ h, empty: isEmpty, body: loading ? (
-        <div className="ga-chat-offline" role="status">正在恢复会话…</div>
-      ) : showOffline ? (
-        <div className="ga-chat-offline">
-          <span>{bridgeStatus === 'connecting' ? t('bridge.connecting') : t('bridge.offline')}</span>
-        </div>
-      ) : isEmpty ? (
-        <EmptyState onPresetClick={handlePresetClick} />
-      ) : (
-        <Thread />
-      ), composer: <Composer
+  return view.chatLayout({
+    h, empty: isEmpty, lang, editorRef: composerEditorRef, wordmarkLight, wordmarkDark,
+    icons: { flag: IconFlagStroked, lightning: IconLightningStroked, share: IconShareStroked, shield: IconShieldStroked, search: IconSearchStroked },
+    body: loading ? (
+      <div className="ga-chat-offline" role="status">正在恢复会话…</div>
+    ) : showOffline ? (
+      <div className="ga-chat-offline">{bridgeStatus === 'connecting' ? t('bridge.connecting') : t('bridge.offline')}</div>
+    ) : isEmpty ? null : <Thread />,
+    composer: (
+      <Composer
         key={activeSessionId ?? "new"}
         draft={getComposerDraft(activeSessionId)}
         onSend={handleSend}
@@ -63,5 +58,6 @@ function ChatBody() {
         editorRef={composerEditorRef}
         modelSelector={<ModelSelector />}
       />
+    ),
   });
 }
