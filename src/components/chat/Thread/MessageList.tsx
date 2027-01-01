@@ -9,7 +9,6 @@ import { InlineError } from './InlineError';
 
 interface Props {
   messages: Message[];
-  isRunning: boolean;
   budgetMultiplier: number;
   onShowEarlier: () => void;
   scrollRef: React.RefObject<HTMLDivElement>;
@@ -17,11 +16,11 @@ interface Props {
 
 export const MessageList = memo(function MessageList({
   messages,
-  isRunning,
   budgetMultiplier,
   onShowEarlier,
   scrollRef,
 }: Props) {
+  const partial = useChatStore(s => s.partial);
   const groups = useMemo(() => buildThreadGroups(messages), [messages]);
   const { lang } = useI18n();
   const [loading, setLoading] = useState(false);
@@ -83,14 +82,10 @@ export const MessageList = memo(function MessageList({
       )}
       {visibleGroups.map((group, i) => {
         if (group.kind === 'turn') {
-          return (
-            <TurnPair
-              key={group.assistantMsg.id}
-              userMsg={group.userMsg}
-              assistantMsg={group.assistantMsg}
-              isStreaming={isRunning && i === visibleGroups.length - 1}
-            />
-          );
+          return <TurnPair key={group.assistantMsg.id} userMsg={group.userMsg} assistantMsg={group.assistantMsg} isStreaming={false} />;
+        }
+        if (partial && i === visibleGroups.length - 1 && group.msg.role === 'user') {
+          return <TurnPair key={group.msg.id} userMsg={group.msg} assistantMsg={partial} isStreaming />;
         }
         if (group.msg.role === 'user') {
           return (

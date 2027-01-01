@@ -1,17 +1,18 @@
 import { useCallback, useRef, useState, useEffect } from 'react';
 import { useChatStore } from '../../../stores/chat';
-import { useStickToBottom, useSessionScrollStability } from '../../../hooks/useStickToBottom';
+import { useStickToBottom } from '../../../hooks/useStickToBottom';
 import { ThreadContent } from './ThreadContent';
 import { MessageList } from './MessageList';
 import { UserTurnRail } from './UserTurnRail';
 
 export function Thread() {
-  const { messages, status, activeSessionId } = useChatStore();
-  const { scrollRef, isAtBottom, scrollToBottom, stopScroll } = useStickToBottom();
+  const messages = useChatStore(s => s.messages);
+  const activeSessionId = useChatStore(s => s.activeSessionId);
+  let i = messages.length - 1;
+  while (i >= 0 && messages[i].role !== 'user') i--;
+  const { scrollRef, isAtBottom, scrollToBottom, stopScroll } = useStickToBottom(activeSessionId, messages[i]?.id);
   const [budgetMultiplier, setBudgetMultiplier] = useState(1);
   const pendingJumpRef = useRef<string | null>(null);
-
-  useSessionScrollStability(scrollRef, scrollToBottom, stopScroll, activeSessionId);
 
   // Reset budget when session changes
   useEffect(() => {
@@ -61,7 +62,6 @@ export function Thread() {
           <MessageList
             key={activeSessionId}
             messages={messages}
-            isRunning={status === 'running'}
             budgetMultiplier={budgetMultiplier}
             onShowEarlier={handleShowEarlier}
             scrollRef={scrollRef}

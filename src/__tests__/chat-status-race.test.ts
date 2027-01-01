@@ -21,7 +21,7 @@ function deferred<T>() {
 beforeEach(() => {
   state().setActiveSession(null);
   vi.clearAllMocks();
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date', 'requestAnimationFrame', 'cancelAnimationFrame'] });
   useChatStore.setState({ activeSessionId: 'a', status: 'idle', runningSessions: new Set(), messages: [] });
   vi.mocked(api.pollMessages).mockResolvedValue(result('idle'));
 });
@@ -93,4 +93,96 @@ it('polling retries after transient errors and still clears running state', asyn
   expect(api.pollMessages).toHaveBeenCalledTimes(2);
   expect(state().status).toBe('idle');
   expect(state().runningSessions.has('a')).toBe(false);
+});
+
+const user: api.Message = { id: '1', role: 'user', content: 'hi', status: 'completed' };
+const answer = (content: string, turn_started = 20): api.Message => ({
+  id: '2', role: 'assistant', content, turn_started, status: 'in_progress',
+});
+const push = (text: string, turn = 20) => handlers.get('partial-update')!({ sessionId: 'a', ...answer(text, turn) });
+const start = (seq = 1) => handlers.get('session-state')!({ sessionId: 'a', status: 'running', seq });
+const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+
+it('coalesces WS bursts without polling or copying history, then recovers from silence', async () => {
+  vi.mocked(api.pollMessages).mockResolvedValueOnce({ status: 'running', messages: [user] })
+    .mockResolvedValueOnce({ status: 'running', messages: [user], partial: answer('recovered') });
+  start(); await tick();
+  const history = state().messages;
+  push('a'); push('b');
+  expect(state().partial).toBeUndefined();
+  await tick(1000);
+  expect(state().partial?.content).toBe('b');
+  expect(api.pollMessages).toHaveBeenCalledTimes(1);
+  await tick(1000);
+  expect(state().messages).toBe(history);
+  expect(state().partial?.content).toBe('recovered');
+});
+
+it('buffers live text until its prompt arrives; stale HTTP and WS cannot replace it', async () => {
+  const first = deferred<api.PollResult>();
+  vi.mocked(api.pollMessages).mockReturnValueOnce(first.promise);
+  start(); push('live'); await tick(30);
+  expect(state().partial).toBeUndefined();
+  first.resolve({ status: 'running', messages: [user], partial: answer('unrelated') });
+  await tick(); push('old', 10); await tick(30);
+  expect(state().messages).toEqual([user]);
+  expect(state().partial?.content).toBe('live');
+});
+
+it('commits the final answer once even if task_done lags and a frame is queued', async () => {
+  const done = { ...answer('done'), status: 'completed' } as const;
+  useChatStore.setState({ status: 'running', messages: [user] });
+  vi.mocked(api.pollMessages).mockResolvedValueOnce({ status: 'running', messages: [user, done] });
+  push('queued'); emit('idle'); await tick(); push('late'); await tick(30);
+  expect(state().messages).toEqual([user, done]);
+  expect(state().partial).toBeUndefined();
+});
+
+it('does not join a cached page across a gap or cache live text', async () => {
+  useChatStore.setState({ messages: [user], partial: answer('live') });
+  state().setActiveSession(null);
+  vi.mocked(api.pollMessages).mockResolvedValueOnce({ status: 'idle', messages: [{ ...user, id: '51' }] });
+  state().setActiveSession('a');
+  expect(state().partial).toBeUndefined();
+  await tick();
+  expect(state().messages.map(m => m.id)).toEqual(['51']);
+});
+
+it('accepts a new turn only alongside its user message', async () => {
+  const next = deferred<api.PollResult>();
+  useChatStore.setState({ status: 'running', messages: [user], partial: answer('first') });
+  vi.mocked(api.pollMessages).mockReturnValueOnce(next.promise);
+  start(3); push('second', 30); await tick(30);
+  expect(state().partial?.content).toBe('first');
+  next.resolve({ status: 'running', messages: [
+    { ...answer('done'), status: 'completed' }, { ...user, id: '3' },
+  ], partial: answer('snapshot', 30) });
+  await tick();
+  expect(state().messages.map(m => m.id)).toEqual(['1', '2', '3']);
+  expect(state().partial?.content).toBe('second');
+});
+
+it('ignores a late POST acknowledgement after completion', async () => {
+  const ack = deferred<string>();
+  vi.mocked(api.sendPrompt).mockReturnValueOnce(ack.promise);
+  const sent = state().sendMessage('hi');
+  vi.mocked(api.pollMessages).mockResolvedValueOnce({ status: 'idle', messages: [user, { ...answer('ok'), status: 'completed' }] });
+  start(); await tick(); ack.resolve('1'); await sent;
+  expect(state().status).toBe('idle');
+  expect(api.pollMessages).toHaveBeenCalledTimes(1);
+});
+
+it('prepends history without overwriting the live answer', async () => {
+  useChatStore.setState({ status: 'running', messages: [{ ...user, id: '3' }] });
+  vi.mocked(api.pollMessages).mockResolvedValueOnce({ status: 'idle', messages: [user] });
+  push('live'); await tick(30); await state().loadEarlier();
+  expect(state().messages.map(m => m.id)).toEqual(['1', '3']);
+  expect(state().partial?.content).toBe('live');
+});
+
+it('discards a queued frame when leaving a session', async () => {
+  useChatStore.setState({ status: 'running', messages: [user] });
+  push('queued'); state().setActiveSession('b'); await tick(30);
+  expect(state().partial).toBeUndefined();
+  expect(state().messages).toEqual([]);
 });

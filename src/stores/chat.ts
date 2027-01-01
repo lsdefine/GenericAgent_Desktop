@@ -1,7 +1,7 @@
 import { recentTurns } from '../lib/thread-grouping';
 import { create } from 'zustand';
 import { adoptComposerDraft, deleteComposerDraft } from './composerDrafts';
-import { restoreSession, createSession, sendPrompt, pollMessages, cancelGeneration, listSessions, deleteSession as apiDeleteSession, renameSession as apiRenameSession, pinSession as apiPinSession, type Message, type SessionInfo, type SessionModel, setSessionModel } from '../services/chat';
+import { restoreSession, createSession, sendPrompt, pollMessages, cancelGeneration, listSessions, deleteSession as apiDeleteSession, renameSession as apiRenameSession, pinSession as apiPinSession, type PollResult, type Message, type SessionInfo, type SessionModel, setSessionModel } from '../services/chat';
 import { subscribe, onBridgeStatusChange } from '../services/ws';
 import { useNotificationStore } from './notifications';
 
@@ -19,6 +19,7 @@ interface ChatState {
   model: SessionModel | null;
   selectModel: (no: number) => Promise<void>;
   messages: Message[];
+  partial?: Message;
   status: 'idle' | 'running';
   sessions: SessionInfo[];
   runningSessions: Set<string>;
@@ -35,48 +36,22 @@ interface ChatState {
   pinSession: (id: string, pinned: boolean) => Promise<void>;
 }
 
-// rAF throttle state for partial updates (WS path)
-let livePartial: Message | undefined;
-let rafId: number | null = null;
-
-// Fallback polling state
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-let pollGeneration = 0;
-
-// Per-session turn start timestamps — persists across session switches
-const turnStartMap = new Map<string, number>();
-
 export const useChatStore = create<ChatState>((set, get) => {
-  function mergeMessages(current: Message[], incoming: Message[], partial?: Message): Message[] {
-    if (!incoming.length && !partial && current[current.length - 1]?.id !== PARTIAL_MSG_ID) return current;
-    const merged = current.filter(m => m.id !== PARTIAL_MSG_ID);
-    const last = Number(merged[merged.length - 1]?.id);
-    // A cached session may have advanced by more than a page. Never join across a gap.
-    if (Number(incoming[0]?.id) > last + 1) merged.length = 0;
-    for (const m of incoming) if (!merged.some(prev => prev.id === m.id)) merged.push(m);
-    if (partial) merged.push({ ...partial, id: PARTIAL_MSG_ID, status: 'in_progress' });
-    return merged;
-  }
-
-  function inferTurnStart(messages: Message[]): number {
-    // Find the last user message's createdAt as the best approximation of turn start
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role === 'user' && messages[i].createdAt) {
-        return messages[i].createdAt!;
-      }
-    }
-    return Date.now();
-  }
-
+  let livePartial: Message | undefined;
+  let rafId: number | null = null;
+  let pollTimer: ReturnType<typeof setInterval> | undefined;
+  let pollGeneration = 0;
+  const turnStartMap = new Map<string, number>();
   const recent = new Map<string, Message[]>();
   let listGeneration = 0;
-  let sendGeneration = -1;
+  // null: streaming; 0: awaiting history; positive: awaiting this user message.
+  let pendingTurn: number | null = null;
 
-  function turnState(id: string, running: boolean, messages: Message[] = []) {
+  function turnState(id: string, running: boolean, last?: Message) {
     const runningSessions = new Set(get().runningSessions);
     if (running) {
       runningSessions.add(id);
-      if (!turnStartMap.has(id)) turnStartMap.set(id, inferTurnStart(messages));
+      if (!turnStartMap.has(id)) turnStartMap.set(id, last?.createdAt ?? Date.now());
     } else {
       runningSessions.delete(id);
       turnStartMap.delete(id);
@@ -84,25 +59,70 @@ export const useChatStore = create<ChatState>((set, get) => {
     return { runningSessions, turnStartedAt: turnStartMap.get(id) ?? null };
   }
 
-  function clearPartial() {
+  function stopPolling(turn: number | null = null) {
     if (rafId !== null) cancelAnimationFrame(rafId);
     rafId = null;
     livePartial = undefined;
-  }
-
-  function stopPolling() {
     pollGeneration++;
-    if (pollTimer !== null) { clearInterval(pollTimer); pollTimer = null; }
-    clearPartial();
+    pendingTurn = turn;
+    clearInterval(pollTimer);
   }
 
   function schedulePoll(id: string) {
-    pollTimer = setInterval(() => refresh(id), POLL_INTERVAL_MS);
+    // Only poll after a quiet interval. Never consume a pending frame here.
+    let seen: Message | undefined;
+    pollTimer = setInterval(() => {
+      if (pendingTurn !== null || seen === livePartial) void refresh(id, pendingTurn);
+      seen = livePartial;
+    }, POLL_INTERVAL_MS);
   }
 
-  // One in-flight snapshot per selection/turn. Only completed messages have a cursor.
-  async function refresh(id: string, restore = false) {
-    stopPolling();
+  // A frame only publishes WS text. HTTP owns history, completion and silent-stream recovery.
+  function apply(update: PollResult | 'frame' | { earlier: Message[] } | { select: string | null }) {
+    if (update === 'frame') {
+      rafId = null;
+      if (livePartial && livePartial !== get().partial) set({ partial: livePartial });
+      return;
+    }
+    if ('select' in update) {
+      const id = update.select;
+      const { activeSessionId, messages, sessions, runningSessions } = get();
+      if (!id) stopPolling();
+      const session = sessions.find(s => s.id === id);
+      const restore = session?.loaded === false;
+      const cached = id && !restore ? recent.get(id) : null;
+      if (id) recent.delete(id);
+      if (activeSessionId && messages.length) {
+        recent.set(activeSessionId, recentTurns(messages));
+        if (recent.size > 50) recent.delete(recent.keys().next().value!);
+      }
+      set({ activeSessionId: id, loadingSession: restore, model: null, messages: cached ?? [], partial: undefined,
+        status: id && (runningSessions.has(id) || session?.status === 'running') ? 'running' : 'idle',
+        turnStartedAt: id ? turnStartMap.get(id) ?? null : null });
+      return;
+    }
+    const { messages: history, activeSessionId: id, model } = get();
+    if (!id) return;
+    if ('earlier' in update) return set({ messages: [...update.earlier, ...history] });
+
+    pendingTurn = null;
+    const after = Number(history[history.length - 1]?.id ?? 0);
+    const next = update.messages.filter(m => Number(m.id) > after);
+    // A cached session may have advanced beyond the tail window.
+    const messages = !next.length ? history : Number(next[0].id) > after + 1 ? next : history.concat(next);
+    const running = update.status === 'running';
+    const snapshot = update.partial;
+    const last = messages[messages.length - 1];
+    const open = running && last?.role === 'user';
+    const since = snapshot?.turn_started ?? (last?.createdAt ?? 0) / 1000;
+    if (!open || (livePartial?.turn_started && livePartial.turn_started < since)) livePartial = undefined;
+    const partial = open ? livePartial ?? (snapshot && { ...snapshot, id: PARTIAL_MSG_ID }) : undefined;
+    set({ messages, partial, loadingSession: false, status: update.status, model: update.model ?? model,
+      ...turnState(id, running, open ? last : undefined) });
+  }
+
+  async function refresh(id: string, turn: number | null = 0, restore = false) {
+    stopPolling(turn);
     const generation = pollGeneration;
     try {
       if (restore) {
@@ -110,69 +130,62 @@ export const useChatStore = create<ChatState>((set, get) => {
         void get().loadSessions();
         if (generation !== pollGeneration) return;
       }
-      const after = get().messages.reduce((n, m) => Math.max(n, Number(m.id) || 0), 0);
-      const result = await (after ? pollMessages(id, String(after)) : pollMessages(id));
-      if (generation !== pollGeneration) return;
-      // Keep newer WS text received during this request, but always accept completion.
-      const live = livePartial;
-      clearPartial();
-      const snapshot = result.partial;
-      const preferLive = live && result.status === 'running' && (snapshot
-        ? (live.turn_started ?? 0) >= (snapshot.turn_started ?? 0) && !snapshot.content.startsWith(live.content)
-        : !result.messages.some(m => m.role === 'assistant' || m.role === 'error'));
-      const messages = mergeMessages(get().messages, result.messages, preferLive ? live : snapshot);
-      set({ loadingSession: false, messages, status: result.status, model: result.model ?? get().model,
-        ...turnState(id, result.status === 'running', messages) });
+      const { messages } = get();
+      const after = messages[messages.length - 1]?.id;
+      const result = await (after ? pollMessages(id, after) : pollMessages(id));
+      if (generation === pollGeneration) apply(result);
     } catch (error) {
       if (generation !== pollGeneration) return;
       if (restore) get().setActiveSession(null);
       if (restore || get().status !== 'running') useNotificationStore.getState().notify({ kind: 'error', message: String(error) });
     } finally {
-      if (generation === sendGeneration) sendGeneration = -1;
       if (generation === pollGeneration && get().status === 'running') schedulePoll(id);
     }
   }
 
-  // Real-time partial updates via WebSocket — rAF throttled (faster path)
   subscribe('partial-update', (data: unknown) => {
     const evt = data as Partial<Message> & { sessionId?: string };
-    const { activeSessionId, status, messages } = get();
+    const { activeSessionId, status, messages, partial } = get();
     if (status !== 'running' || evt.sessionId !== activeSessionId) return;
-    const last = livePartial ?? messages[messages.length - 1];
+    const last = livePartial ?? partial ?? messages[messages.length - 1];
     const since = last?.turn_started ?? (last?.createdAt ?? 0) / 1000;
     if (evt.turn_started && evt.turn_started < since) return;
 
+    if (pendingTurn === null && messages[messages.length - 1]?.role !== 'user') return;
     livePartial = {
-      id: PARTIAL_MSG_ID,
-      role: 'assistant',
+      id: PARTIAL_MSG_ID, role: 'assistant', status: 'in_progress',
       content: evt.content ?? evt.turn_segs?.join('') ?? '',
-      status: 'in_progress',
-      turn_segs: evt.turn_segs,
-      turn_started: evt.turn_started,
-      usageLabel: evt.usageLabel,
+      turn_segs: evt.turn_segs, turn_started: evt.turn_started, usageLabel: evt.usageLabel,
     };
 
-    if (rafId === null) {
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        set({ messages: mergeMessages(get().messages, [], livePartial) });
-      });
+    // Buffer WS text until its user message is present, even on a slow bridge.
+    if (pendingTurn === null && rafId === null) {
+      rafId = requestAnimationFrame(() => apply('frame'));
     }
   });
 
-  // On session-state change
+  // POST and WS announce the same user message, in either order.
+  function start(id: string, seq?: number) {
+    const { messages } = get();
+    if (pendingTurn && (!seq || seq === pendingTurn)) return;
+    if (seq && seq > 0 && seq <= Number(messages[messages.length - 1]?.id)) return;
+    set({ activeSessionId: id, status: 'running', ...turnState(id, true) });
+    if (seq) void refresh(id, seq);
+    else {
+      stopPolling(0);
+      schedulePoll(id);
+    }
+  }
+
   subscribe('session-state', (data: unknown) => {
-    const evt = data as { sessionId: string; state: string; status: string };
+    const evt = data as { sessionId: string; state: string; status: string; seq?: number };
     if (!evt.sessionId) return;
     if (evt.state === 'closed') return removeSession(evt.sessionId);
     const running = evt.status === 'running';
     if (evt.sessionId !== get().activeSessionId || get().loadingSession) {
       set({ runningSessions: turnState(evt.sessionId, running).runningSessions });
     } else if (running) {
-      if (pollGeneration === sendGeneration) return; // Keep the post-send refresh in flight.
-      stopPolling();
-      set({ status: 'running', ...turnState(evt.sessionId, true) });
-      schedulePoll(evt.sessionId);
+      start(evt.sessionId, evt.seq);
     } else {
       // An idle event can precede task_done. Confirm readiness before enabling send.
       void refresh(evt.sessionId);
@@ -189,7 +202,22 @@ export const useChatStore = create<ChatState>((set, get) => {
     set((s) => ({ runningSessions, sessions: s.sessions.filter((ss) => ss.id !== id) }));
   }
 
+  onBridgeStatusChange(status => {
+    if (status !== 'ready') return;
+    const { activeSessionId, loadingSession, loadSessions } = get();
+    void loadSessions();
+    if (activeSessionId && !loadingSession) void refresh(activeSessionId);
+  });
   queueMicrotask(() => get().loadSessions());
+
+  async function updateSession(request: Promise<void>) {
+    try {
+      await request;
+      await get().loadSessions();
+    } catch (error) {
+      useNotificationStore.getState().notify({ kind: 'error', message: String(error) });
+    }
+  }
 
   return {
     loadingSession: false,
@@ -224,13 +252,9 @@ export const useChatStore = create<ChatState>((set, get) => {
         if (get().status === 'running') throw new Error('当前会话正在运行，请完成后再发送；输入已保留。');
         const id = current ?? await createSession(get().model?.llmNo);
         if (get().activeSessionId !== current) throw new Error('会话已切换，请在当前会话重新发送。');
-        await sendPrompt(id, text, opts?.files, opts?.images);
+        const seq = Number(await sendPrompt(id, text, opts?.files, opts?.images)) || -1;
         if (!current) adoptComposerDraft(id);
-        if (get().activeSessionId === current) {
-          set({ activeSessionId: id, status: 'running', ...turnState(id, true) });
-          void refresh(id);
-          sendGeneration = pollGeneration;
-        }
+        if (get().activeSessionId === current) start(id, seq);
         const orderAt = Date.now() / 1000;
         set(s => ({ sessions: s.sessions.map(ss => ss.id === id ? { ...ss, orderAt } : ss) }));
         void get().loadSessions();
@@ -251,21 +275,9 @@ export const useChatStore = create<ChatState>((set, get) => {
     },
 
     setActiveSession(id: string | null) {
-      const { activeSessionId, messages, sessions, runningSessions } = get();
-      if (id && id === activeSessionId && (messages.length || get().loadingSession)) return;
-      stopPolling();
-      const session = sessions.find(s => s.id === id);
-      const restore = session?.loaded === false;
-      const cached = id && !restore ? recent.get(id) : null;
-      if (id) recent.delete(id);
-      if (activeSessionId && messages.length) {
-        recent.set(activeSessionId, recentTurns(messages));
-        if (recent.size > 50) recent.delete(recent.keys().next().value!);
-      }
-      set({ activeSessionId: id, loadingSession: restore, model: null, messages: cached ?? [],
-        status: id && (runningSessions.has(id) || session?.status === 'running') ? 'running' : 'idle',
-        turnStartedAt: id ? turnStartMap.get(id) ?? null : null });
-      if (id) void refresh(id, restore);
+      if (id && id === get().activeSessionId && (get().messages.length || get().loadingSession)) return;
+      apply({ select: id });
+      if (id) void refresh(id, 0, get().loadingSession);
     },
 
     async loadEarlier() {
@@ -274,7 +286,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       try {
         const page = await pollMessages(id, undefined, undefined, first.id);
         if (get().activeSessionId === id && get().messages[0] === first && page.messages.length) {
-          set({ messages: [...page.messages, ...get().messages] });
+          apply({ earlier: page.messages });
         }
       } catch (error) {
         useNotificationStore.getState().notify({ kind: 'error', message: String(error) });
@@ -306,29 +318,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       }
     },
 
-    async renameSession(id: string, title: string) {
-      set((s) => ({
-        sessions: s.sessions.map((ss) =>
-          ss.id === id ? { ...ss, title, untitled: false } : ss,
-        ),
-      }));
-      try { await apiRenameSession(id, title); } catch {}
-    },
-
-    async pinSession(id: string, pinned: boolean) {
-      set((s) => ({
-        sessions: s.sessions.map((ss) =>
-          ss.id === id ? { ...ss, pinned } : ss,
-        ),
-      }));
-      try { await apiPinSession(id, pinned); } catch {}
-    },
+    renameSession: (id, title) => updateSession(apiRenameSession(id, title)),
+    pinSession: (id, pinned) => updateSession(apiPinSession(id, pinned)),
   };
-});
-
-// Reload session list whenever the bridge (re)connects.
-onBridgeStatusChange((status) => {
-  if (status === 'ready') {
-    useChatStore.getState().loadSessions();
-  }
 });

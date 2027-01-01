@@ -91,30 +91,23 @@ function makeComponents(isStreaming: boolean): Components {
 }
 
 export const MarkdownPart = memo(function MarkdownPart({ content, isStreaming = false }: Props) {
+  const text = useDeferredValue(useSmoothReveal(content, isStreaming));
+  return <RenderedMarkdown content={text} isStreaming={isStreaming} />;
+});
+
+const RenderedMarkdown = memo(function RenderedMarkdown({ content, isStreaming = false }: Props) {
   const components = useMemo(() => makeComponents(isStreaming), [isStreaming]);
-  const revealed = useSmoothReveal(content, isStreaming);
-
-  // Wrap in useDeferredValue so streaming markdown parsing doesn't block UI updates.
-  const deferredText = useDeferredValue(revealed);
-
-  // For extremely long messages, skip markdown rendering entirely.
-  if (deferredText.length > MAX_MARKDOWN_CHARS) {
-    return (
-      <div data-slot="aui_markdown-part">
-        <HugeTextFallback text={deferredText} />
-      </div>
-    );
-  }
-
   return (
     <div data-slot="aui_markdown-part">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath, remarkPlainLinks]}
-        rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}
-        components={components}
-      >
-        {preprocessMarkdown(deferredText)}
-      </ReactMarkdown>
+      {content.length > MAX_MARKDOWN_CHARS ? <HugeTextFallback text={content} /> : (
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, remarkMath, remarkPlainLinks]}
+          rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}
+          components={components}
+        >
+          {preprocessMarkdown(content)}
+        </ReactMarkdown>
+      )}
     </div>
   );
 });
