@@ -19,10 +19,10 @@ describe('computeCTAState', () => {
     expect(computeCTAState(true, true)).toBe('stop');
   });
 
-  it('returns disabled when pending uploads regardless of other state', () => {
+  it('blocks sending but not stopping on uploading or failed attachments', () => {
     expect(computeCTAState(false, true, true)).toBe('disabled');
-    expect(computeCTAState(true, true, true)).toBe('disabled');
-    expect(computeCTAState(true, false, true)).toBe('disabled');
+    expect(computeCTAState(true, true, true)).toBe('stop');
+    expect(computeCTAState(true, false, true)).toBe('stop');
     expect(computeCTAState(false, false, true)).toBe('disabled');
   });
 });

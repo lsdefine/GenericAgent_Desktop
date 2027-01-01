@@ -63,7 +63,9 @@ export function ModelSelector() {
       }
     }
     function onEsc(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      setOpen(false);
     }
     document.addEventListener('mousedown', onClickOutside);
     document.addEventListener('keydown', onEsc);

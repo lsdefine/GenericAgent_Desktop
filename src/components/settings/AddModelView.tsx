@@ -161,13 +161,7 @@ export function AddModelView({ editingId, onDone }: Props) {
         </button>
 
         <div className="ga-route-picker">
-          <button
-            type="button"
-            className="ga-route-btn ga-route-btn--active"
-            onClick={() => {}}
-          >
-            {t('model.routeProvider')}
-          </button>
+          <span className="ga-route-btn ga-route-btn--active">{t('model.routeProvider')}</span>
           <button
             type="button"
             className="ga-route-btn"

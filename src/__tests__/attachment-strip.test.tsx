@@ -34,24 +34,19 @@ describe('AttachmentStrip', () => {
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
   });
 
-  it('renders an error file with retry badge, error text, and removable control', () => {
+  it('renders an error file with error text, and removable control', () => {
     const onRemove = vi.fn();
-    const onRetry = vi.fn();
     const { container } = render(
       <AttachmentStrip
         files={[file({ status: 'error', errorMsg: 'upload failed' })]}
         onRemove={onRemove}
-        onRetry={onRetry}
       />,
     );
 
     expect(screen.getByText('notes.txt')).not.toBeNull();
     expect(screen.getByText('upload failed')).not.toBeNull();
 
-    const retry = screen.getByTitle('upload failed');
-    fireEvent.click(retry);
-    expect(onRetry).toHaveBeenCalledWith('file-1');
-
+    expect(screen.getByTitle('upload failed').closest('button')).toBeNull();
     const remove = screen.getByRole('button', { name: 'Remove' });
     fireEvent.click(remove);
     expect(onRemove).toHaveBeenCalledWith('file-1');

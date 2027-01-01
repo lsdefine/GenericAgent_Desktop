@@ -127,15 +127,12 @@ function ComposerBody({ draft: suppliedDraft, onSend, onStop, isGenerating, edit
     setAttachments((prev) => [...prev, ...newFiles]);
   }, [extensionsEnabled, disabled, setAttachments]);
 
+  const attachmentsBlocked = attachments.some((a) => a.status !== 'ready');
   const handleSend = useCallback(async () => {
-    if (disabled || draft.getState().sending || (isGenerating && !allowSendWhileRunning)) return;
+    if (disabled || attachmentsBlocked || draft.getState().sending || (isGenerating && !allowSendWhileRunning)) return;
     const text = plainText.trim();
     if (!text && attachments.length === 0) return;
     const readyImages = attachments.filter((a) => a.type === 'image' && a.status === 'ready');
-    const pendingImages = attachments.filter((a) => a.type === 'image' && a.status === 'uploading');
-    const pendingFiles = attachments.filter((a) => a.type === 'file' && a.status === 'uploading');
-    const errorFiles = attachments.filter((a) => a.status === 'error');
-    if (pendingImages.length > 0 || pendingFiles.length > 0 || errorFiles.length > 0) return;
     const opts: SendOptions = {};
     const files = attachments.filter((a) => a.type === 'file');
     if (files.length > 0) {
@@ -152,7 +149,7 @@ function ComposerBody({ draft: suppliedDraft, onSend, onStop, isGenerating, edit
     } finally {
       draft.setState({ sending: false });
     }
-  }, [plainText, attachments, onSend, disabled, isGenerating, allowSendWhileRunning, draft]);
+  }, [plainText, attachments, attachmentsBlocked, onSend, disabled, isGenerating, allowSendWhileRunning, draft]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -198,8 +195,8 @@ function ComposerBody({ draft: suppliedDraft, onSend, onStop, isGenerating, edit
   }, [processFiles]);
 
   const hasContent = plainText.trim().length > 0 || attachments.length > 0;
-  const hasPendingUploads = attachments.some((a) => a.status === 'uploading');
-  const ctaState = disabled || sending ? 'disabled' : computeCTAState(isGenerating && !(allowSendWhileRunning && hasContent), hasContent, hasPendingUploads);
+  const ctaState = disabled || sending ? 'disabled'
+    : computeCTAState(isGenerating && !(allowSendWhileRunning && hasContent), hasContent, attachmentsBlocked);
 
   const input = <RichEditorInput ref={editorRef} placeholder={placeholder ?? ''} disabled={disabled || sending}
     onInput={handleEditorInput} onKeyDown={handleKeyDown}

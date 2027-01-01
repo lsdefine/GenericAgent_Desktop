@@ -84,7 +84,9 @@ export function BridgeMenuPanel({ onClose }: Props) {
       }
     }
     function onEsc(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      onClose();
     }
     document.addEventListener('mousedown', onClickOutside);
     document.addEventListener('keydown', onEsc);

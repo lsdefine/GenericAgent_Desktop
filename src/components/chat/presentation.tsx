@@ -2,7 +2,7 @@ import { Component, createContext, useContext, useEffect, useState, type ReactNo
 import { isTauri, tauriInvoke } from '../../utils/tauri';
 
 type Renderer = (props: Record<string, unknown>) => ReactNode;
-export interface Presentation { chatLayout: Renderer; assistantMessage: Renderer; userMessage: Renderer; composerLayout?: Renderer }
+export interface Presentation { chatLayout: Renderer; assistantMessage: Renderer; userMessage: Renderer; composerLayout?: Renderer; question?: Renderer }
 export const PresentationContext = createContext<Presentation | null>(null);
 export function usePresentation() {
   const view = useContext(PresentationContext);

@@ -301,6 +301,7 @@
 }
 
 .ga-route-btn--active {
+  cursor: default;
   border-color: var(--semi-color-primary, #3370ff);
   background: color-mix(in srgb, var(--semi-color-primary, #3370ff) 8%, transparent);
   color: var(--semi-color-primary, #3370ff);

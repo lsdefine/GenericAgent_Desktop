@@ -170,40 +170,16 @@ export interface ParsedSegment {
   candidates?: string[];
 }
 
-function parseAskUserCandidates(body: string): string[] {
-  const lines = body.split('\n');
-  const candidates: string[] = [];
-  let inCandidates = false;
-  for (const line of lines) {
-    if (/candidates:/i.test(line)) { inCandidates = true; continue; }
-    if (inCandidates) {
-      const m = /^\s*-\s*(.+)/.exec(line);
-      if (m) candidates.push(m[1].trim());
-    }
-  }
-  if (candidates.length === 0) {
-    try {
-      const parsed = JSON.parse(body);
-      if (Array.isArray(parsed?.candidates)) return parsed.candidates.map(String);
-    } catch {}
-  }
-  return candidates;
-}
-
-function extractAskUserQuestion(body: string): string {
-  const lines = body.split('\n');
-  const questionLines: string[] = [];
-  for (const line of lines) {
-    if (/candidates:/i.test(line)) break;
-    const cleaned = line.replace(/^["{\s]*question[":\s]*/i, '').replace(/[",}\s]*$/, '');
-    if (cleaned) questionLines.push(cleaned);
-  }
-  if (questionLines.length > 0) return questionLines.join('\n');
+function parseQuestion(body: string): ParsedSegment {
   try {
-    const parsed = JSON.parse(body);
-    if (parsed?.question) return String(parsed.question);
-  } catch {}
-  return body.trim();
+    // GA pretty-prints JSON with literal line breaks inside strings.
+    const { question, candidates } = JSON.parse(body.replace(/"(?:\\.|[^"\\])*"/g, s => s.replace(/\n/g, '\\n')));
+    if (typeof question === 'string') return { type: 'approval', content: question,
+      candidates: Array.isArray(candidates) ? candidates.map(String).filter(s => s.trim()) : [] };
+  } catch { /* legacy question + bullet list */ }
+  const [text, list = ''] = body.split(/^\s*candidates:\s*$/im);
+  return { type: 'approval', content: text.replace(/^\s*question:\s*/i, '').trim(),
+    candidates: list.split('\n').flatMap(line => /^\s*-\s*\S/.test(line) ? [line.replace(/^\s*-\s*/, '').trim()] : []) };
 }
 
 export function parseAgentContent(raw: string): ParsedSegment[] {
@@ -261,9 +237,7 @@ export function parseAgentContent(raw: string): ParsedSegment[] {
     if (toolMatch) {
       const t = toolParts[Number(toolMatch[1])];
       if (t.name === 'ask_user') {
-        const candidates = parseAskUserCandidates(t.body);
-        const question = extractAskUserQuestion(t.body);
-        segments.push({ type: 'approval', content: question, candidates });
+        segments.push(parseQuestion(t.body));
       } else {
         segments.push({ type: 'tool', content: t.body, label: t.name, inFlight: t.inFlight });
       }

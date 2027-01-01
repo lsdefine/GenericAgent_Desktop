@@ -17,7 +17,6 @@ export interface AttachmentFile {
 interface Props {
   files: AttachmentFile[];
   onRemove: (id: string) => void;
-  onRetry?: (id: string) => void;
 }
 
 const FILE_ICONS: Record<string, { char: string; color: string }> = {
@@ -54,16 +53,11 @@ function hostname(url: string): string {
   catch { return url.slice(0, 30); }
 }
 
-export function AttachmentStrip({ files, onRemove, onRetry }: Props) {
+export function AttachmentStrip({ files, onRemove }: Props) {
   const handleRemove = useCallback((id: string) => (e: React.MouseEvent) => {
     e.stopPropagation();
     onRemove(id);
   }, [onRemove]);
-
-  const handleRetry = useCallback((id: string) => (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onRetry?.(id);
-  }, [onRetry]);
 
   if (files.length === 0) return null;
 
@@ -76,7 +70,7 @@ export function AttachmentStrip({ files, onRemove, onRetry }: Props) {
               <img src={f.preview} alt={f.name} />
               {f.status === 'uploading' && <span data-slot="attachment-spinner" />}
               {f.status === 'error' && (
-                <button data-slot="attachment-error-badge" onClick={handleRetry(f.id)} title={f.errorMsg || 'Error'}>!</button>
+                <span data-slot="attachment-error-badge" title={f.errorMsg || 'Error'}>!</span>
               )}
               {f.status !== 'uploading' && (
                 <button data-slot="attachment-remove" onClick={handleRemove(f.id)} aria-label="Remove">×</button>
@@ -101,7 +95,7 @@ export function AttachmentStrip({ files, onRemove, onRetry }: Props) {
             {f.status === 'uploading' ? (
               <span data-slot="attachment-spinner" />
             ) : f.status === 'error' ? (
-              <button data-slot="attachment-error-badge" onClick={handleRetry(f.id)} title={f.errorMsg || 'Error'}>!</button>
+              <span data-slot="attachment-error-badge" title={f.errorMsg || 'Error'}>!</span>
             ) : (
               <span data-slot="attachment-file-icon" style={{ color: icon.color }}>{icon.char}</span>
             )}

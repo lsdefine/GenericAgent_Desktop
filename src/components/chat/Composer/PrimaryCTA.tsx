@@ -5,12 +5,10 @@ export type CTAState = 'send' | 'stop' | 'disabled';
 export function computeCTAState(
   isGenerating: boolean,
   hasContent: boolean,
-  hasPendingUploads: boolean = false,
+  attachmentsBlocked = false,
 ): CTAState {
-  if (hasPendingUploads) return 'disabled';
   if (isGenerating) return 'stop';
-  if (hasContent) return 'send';
-  return 'disabled';
+  return hasContent && !attachmentsBlocked ? 'send' : 'disabled';
 }
 
 interface Props {
@@ -30,13 +28,14 @@ export function PrimaryCTA({ state, onSend, onStop }: Props) {
   useEffect(() => {
     if (state !== 'stop') return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onStop();
-      }
+      if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || e.isComposing || e.keyCode === 229) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], .semi-dropdown-menu, .semi-modal')) return;
+      e.preventDefault();
+      onStop();
     }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    // Let inputs and document-level menus consume Escape first.
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [state, onStop]);
 
   const label = state === 'stop' ? 'Stop generating'
