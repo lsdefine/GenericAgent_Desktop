@@ -36,7 +36,7 @@ function ChatBody() {
     [sendMessage],
   );
 
-  const isEmpty = messages.length === 0 && status === 'idle';
+  const isEmpty = !activeSessionId && messages.length === 0;
 
   return view.chatLayout({
     h, empty: isEmpty, loading, bridgeStatus, lang, t, editorRef: composerEditorRef, wordmarkLight, wordmarkDark,

@@ -45,7 +45,7 @@ function connect() {
   setStatus('connecting');
 
   try {
-    ws = new WebSocket(WS_URL);
+    ws = new WebSocket(`${WS_URL}?compact=1`);
   } catch {
     scheduleReconnect();
     return;

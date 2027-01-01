@@ -1,4 +1,6 @@
-import { memo, useMemo, useRef, useLayoutEffect } from 'react';
+import { useI18n } from '../../../i18n';
+import { useChatStore } from '../../../stores/chat';
+import { memo, useMemo, useRef, useLayoutEffect, useEffect, useCallback, useState } from 'react';
 import type { Message } from '../../../services/chat';
 import { buildThreadGroups, firstVisibleGroup } from '../../../lib/thread-grouping';
 import { TurnPair } from './TurnPair';
@@ -21,26 +23,46 @@ export const MessageList = memo(function MessageList({
   scrollRef,
 }: Props) {
   const groups = useMemo(() => buildThreadGroups(messages), [messages]);
-  const savedDistanceRef = useRef<number | null>(null);
-
+  const { lang } = useI18n();
+  const [loading, setLoading] = useState(false);
   const hiddenCount = firstVisibleGroup(groups, budgetMultiplier);
   const visibleGroups = groups.slice(hiddenCount);
+  const hasEarlier = hiddenCount > 0 || Number(messages[0]?.id) > 1;
+  const button = useRef<HTMLButtonElement>(null);
+  const anchor = useRef<{ el: Element; top: number } | null>(null);
 
-  // Scroll position restore after expanding earlier messages
-  useLayoutEffect(() => {
-    if (savedDistanceRef.current !== null && scrollRef?.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight - savedDistanceRef.current;
-      savedDistanceRef.current = null;
-    }
-  });
-
-  const handleShowEarlier = () => {
-    const viewport = scrollRef?.current;
-    if (viewport) {
-      savedDistanceRef.current = viewport.scrollHeight - viewport.scrollTop;
-    }
+  const handleShowEarlier = useCallback(async () => {
+    const el = button.current?.nextElementSibling;
+    if (!el || loading) return;
+    anchor.current = { el, top: el.getBoundingClientRect().top };
     onShowEarlier();
-  };
+    if (!hiddenCount) {
+      setLoading(true);
+      await useChatStore.getState().loadEarlier();
+      setLoading(false);
+    }
+  }, [hiddenCount, loading, onShowEarlier]);
+
+  const first = visibleGroups[0];
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    if (a?.el.isConnected && scrollRef.current) {
+      scrollRef.current.scrollTop += a.el.getBoundingClientRect().top - a.top;
+    }
+    anchor.current = null;
+  }, [first?.kind === 'turn' ? first.assistantMsg.id : first?.msg.id, scrollRef]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !hasEarlier || loading) return;
+    let last = el.scrollTop;
+    const scroll = () => {
+      if (el.scrollTop < last && el.scrollTop < 64) void handleShowEarlier();
+      last = el.scrollTop;
+    };
+    el.addEventListener('scroll', scroll);
+    return () => el.removeEventListener('scroll', scroll);
+  }, [scrollRef, handleShowEarlier, hasEarlier, loading]);
 
   if (messages.length === 0) {
     return (
@@ -52,9 +74,9 @@ export const MessageList = memo(function MessageList({
 
   return (
     <>
-      {hiddenCount > 0 && (
-        <button data-slot="show-earlier-btn" onClick={handleShowEarlier}>
-          Show {hiddenCount} earlier messages
+      {hasEarlier && (
+        <button ref={button} data-slot="show-earlier-btn" disabled={loading} onClick={handleShowEarlier}>
+          {loading ? '…' : lang === 'zh' ? '加载更早的消息' : 'Show earlier messages'}
         </button>
       )}
       {visibleGroups.map((group, i) => {

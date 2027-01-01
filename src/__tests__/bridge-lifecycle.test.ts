@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { controlBridge } from '../services/bridge-lifecycle';
+import { reconnectAfterRestart } from '../services/ws';
 
-afterEach(() => vi.unstubAllGlobals());
+vi.mock('../services/ws');
+afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 describe('desktop bridge lifecycle', () => {
   it.each(['bootstrap', 'start', 'stop', 'restart'] as const)('routes %s to the shell', async (action) => {
@@ -10,6 +12,7 @@ describe('desktop bridge lifecycle', () => {
     vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });
     await controlBridge(action);
     expect(invoke).toHaveBeenCalledExactlyOnceWith(`${action}_bridge`, undefined);
+    expect(reconnectAfterRestart).toHaveBeenCalledTimes(action === 'restart' ? 1 : 0);
   });
 
   it('passes explicit setup configuration to the shell', async () => {

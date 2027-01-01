@@ -1,3 +1,4 @@
+import { PAGE_TURNS, recentTurns } from '../lib/thread-grouping';
 import { bridgeFetch } from './bridge';
 
 export type MessageStatus = 'completed' | 'in_progress' | 'failed';
@@ -23,6 +24,8 @@ export interface SessionInfo {
   title: string;
   untitled: boolean;
   pinned?: boolean;
+  orderAt?: number | string;
+  status?: string;
   updatedAt?: number | string;
   createdAt?: number | string;
 }
@@ -55,6 +58,7 @@ function normalizeMessage(msg: Record<string, unknown>, status: MessageStatus = 
   if (Array.isArray(msg.usageLabel)) m.usageLabel = msg.usageLabel as [string, string];
   if (Array.isArray(msg.turn_segs)) {
     m.turn_segs = msg.turn_segs as string[];
+    if (msg.content == null) m.content = m.turn_segs.join('');
   }
   if (Array.isArray(msg.images) && msg.images.length > 0) {
     m.images = msg.images as { name: string; path: string }[];
@@ -128,16 +132,27 @@ export async function sendPrompt(
 export async function pollMessages(
   sessionId: string,
   afterId?: string,
-  limit: number = 50,
+  limit?: number,
+  before?: string,
 ): Promise<PollResult> {
-
-  const params = new URLSearchParams({ limit: String(limit) });
+  const params = new URLSearchParams({ compact: '1', limit: String(limit ?? 50) });
   if (afterId) params.set('after', afterId);
-  const data = await bridgeFetch(`/session/${sessionId}/messages?${params}`);
+  if (before) params.set('before', before);
+  if (limit == null) params.set('turns', String(PAGE_TURNS));
+  const fetchPage = () => bridgeFetch(`/session/${sessionId}/messages?${params}`);
+  let data = await fetchPage();
+  // Legacy bridges ignore before/turns. Grow their tail window only on demand.
+  if (before && data.messages?.[0]?.id >= Number(before)) {
+    params.set('limit', String(data.msgSeq - Number(before) + 51));
+    data = await fetchPage();
+  }
+  const messages = (data.messages || [])
+    .filter((m: Message) => !before || Number(m.id) < Number(before))
+    .map((m: Record<string, unknown>) => normalizeMessage(m));
   return {
-    messages: (data.messages || []).map((m: Record<string, unknown>) => normalizeMessage(m)),
+    messages: limit == null ? recentTurns(messages) : messages,
     partial: data.partial ? normalizeMessage(data.partial, 'in_progress') : undefined,
-    status: data.status,
+    status: data.hasUnfinishedWork || data.status === 'running' ? 'running' : 'idle',
     plan: data.plan,
     model: data.model,
   };

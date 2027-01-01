@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+vi.mock('../services/ws');
 vi.mock('lottie-web', () => ({ default: { loadAnimation: vi.fn() } }));
 vi.mock('../components/settings/ModelSection', () => ({ ModelSection: () => <div>models</div> }));
 vi.mock('../components/settings/AddModelView', () => ({ AddModelView: () => <div>editor</div> }));

@@ -1,5 +1,15 @@
 import type { Message } from '../services/chat';
 
+export const PAGE_TURNS = 10;
+
+export function recentTurns(messages: Message[]): Message[] {
+  let left = PAGE_TURNS;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === 'user' && --left === 0) return messages.slice(i);
+  }
+  return messages;
+}
+
 export type ThreadGroup =
   | { kind: 'turn'; userMsg: Message; assistantMsg: Message }
   | { kind: 'standalone'; msg: Message };

@@ -40,22 +40,15 @@ export function Thread() {
     return () => cancelAnimationFrame(raf);
   }, [budgetMultiplier, scrollRef]);
 
-  const expandAllMessages = useCallback(() => {
+  const requestJumpToCollapsed = useCallback((msgId: string) => {
+    pendingJumpRef.current = msgId;
     setBudgetMultiplier(Infinity);
   }, []);
 
-  const requestJumpToCollapsed = useCallback((msgId: string) => {
-    pendingJumpRef.current = msgId;
-    expandAllMessages();
-  }, [expandAllMessages]);
-
   const handleShowEarlier = useCallback(() => {
-    const viewport = scrollRef.current;
-    if (viewport) {
-      // MessageList will restore scroll via its own layout effect
-    }
+    stopScroll();
     setBudgetMultiplier(m => m + 1);
-  }, [scrollRef]);
+  }, [stopScroll]);
 
   return (
     <div data-slot="thread-root">
@@ -66,6 +59,7 @@ export function Thread() {
       >
         <ThreadContent>
           <MessageList
+            key={activeSessionId}
             messages={messages}
             isRunning={status === 'running'}
             budgetMultiplier={budgetMultiplier}

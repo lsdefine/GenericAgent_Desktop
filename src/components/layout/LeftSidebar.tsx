@@ -30,9 +30,7 @@ export function LeftSidebar() {
   const sorted = [...sessions].sort((a, b) => {
     if (a.pinned && !b.pinned) return -1;
     if (!a.pinned && b.pinned) return 1;
-    const ta = Number(a.updatedAt || a.createdAt || 0);
-    const tb = Number(b.updatedAt || b.createdAt || 0);
-    return tb - ta;
+    return Number(b.orderAt ?? b.updatedAt ?? b.createdAt ?? 0) - Number(a.orderAt ?? a.updatedAt ?? a.createdAt ?? 0);
   });
 
   const filtered = searchQuery.trim()
